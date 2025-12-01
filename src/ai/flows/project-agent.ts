@@ -10,9 +10,10 @@
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
 import { adminFirestore } from '@/firebase/admin';
-import { defineFirestoreRetriever } from '@genkit-ai/firebase';
-import { retrieve } from 'genkit';
+import { defineFirestoreRetriever } from '@genkit-ai/firebase/firestore';
+import { retrieve } from 'genkit/ai';
 import { Document } from 'genkit/document';
+import * as admin from 'firebase-admin';
 
 // //////////////////////////////////////////////////////////////////
 // Input and Output Schemas
@@ -39,16 +40,13 @@ export type ProjectAgentOutput = z.infer<typeof ProjectAgentOutputSchema>;
 
 // This retriever will fetch task descriptions from Firestore to provide context to the LLM.
 // NOTE: This requires the Firestore Vector Search extension to be configured.
-const tasksRetriever = defineFirestoreRetriever(
-  'workspaces/{workspaceId}/projects/{projectId}/tasks',
-  {
-    name: 'tasksRetriever',
-    fields: {
-      content: 'description',
-      vector: 'vectorEmbedding',
-    },
-  }
-);
+const tasksRetriever = defineFirestoreRetriever({
+  name: 'tasksRetriever',
+  collection: `workspaces/{workspaceId}/projects/{projectId}/tasks`,
+  contentField: 'description',
+  vectorField: 'vectorEmbedding',
+});
+
 
 // //////////////////////////////////////////////////////////////////
 // Tool Definitions
@@ -84,6 +82,8 @@ const createTaskTool = ai.defineTool(
       startDate: new Date().toISOString(),
       dependencies: [],
       assigneeId: null,
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     });
 
     return {
@@ -156,7 +156,10 @@ const updateResourceTool = ai.defineTool(
         const { projectId, workspaceId } = context.auth;
 
         const taskRef = adminFirestore.doc(`workspaces/${workspaceId}/projects/${projectId}/tasks/${input.taskId}`);
-        await taskRef.update(input.updates);
+        await taskRef.update({
+          ...input.updates,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
 
         return `Successfully updated task ${input.taskId}.`;
     }
