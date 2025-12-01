@@ -16,7 +16,12 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { chatToTask } from '@/ai/flows/chat-to-task';
 
-export default function AIChatButton() {
+interface AIChatButtonProps {
+  projectId: string | null;
+  workspaceId: string | null;
+}
+
+export default function AIChatButton({ projectId, workspaceId }: AIChatButtonProps) {
   const [open, setOpen] = useState(false);
   const [userInput, setUserInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -24,14 +29,21 @@ export default function AIChatButton() {
 
   const handleChatSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!userInput.trim()) return;
+    if (!userInput.trim() || !projectId || !workspaceId) {
+      toast({
+        variant: 'destructive',
+        title: 'Error',
+        description: 'Project context is missing. Please select a project.',
+      });
+      return;
+    }
 
     setIsLoading(true);
     try {
-      const result = await chatToTask({ userInput, projectId: 'proj-1' });
+      const result = await chatToTask({ userInput, projectId, workspaceId });
       toast({
-        title: 'AI Task Created!',
-        description: `Task with ID ${result.taskId} has been successfully created.`,
+        title: 'AI Action Completed!',
+        description: result.result || `Task with ID ${result.taskId} processed.`,
       });
       setUserInput('');
       setOpen(false);
@@ -40,7 +52,7 @@ export default function AIChatButton() {
       toast({
         variant: 'destructive',
         title: 'Error',
-        description: 'Failed to create task via AI. Please try again.',
+        description: 'Failed to process command via AI. Please try again.',
       });
     } finally {
       setIsLoading(false);
@@ -61,8 +73,8 @@ export default function AIChatButton() {
               Chat-to-Action
             </DialogTitle>
             <DialogDescription>
-              Use natural language to create a task. For example, &quot;Create a high priority task to
-              fix the login button due tomorrow&quot;.
+              Use natural language to create, query, or manage tasks. For example, &quot;Create a
+              high priority task to fix the login button due tomorrow&quot;.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleChatSubmit}>
@@ -76,13 +88,13 @@ export default function AIChatButton() {
                   value={userInput}
                   onChange={e => setUserInput(e.target.value)}
                   className="col-span-3"
-                  placeholder='e.g. "Fix the login bug"'
+                  placeholder='e.g. "What are Sarah\'s tasks?"'
                   disabled={isLoading}
                 />
               </div>
             </div>
             <DialogFooter>
-              <Button type="submit" disabled={isLoading}>
+              <Button type="submit" disabled={isLoading || !projectId}>
                 {isLoading ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -91,7 +103,7 @@ export default function AIChatButton() {
                 ) : (
                   <>
                     <Send className="mr-2 h-4 w-4" />
-                    Create Task
+                    Submit
                   </>
                 )}
               </Button>

@@ -8,8 +8,9 @@ import GanttChart from '@/components/dashboard/gantt-chart';
 import { KanbanBoard } from '@/components/dashboard/kanban/kanban-board';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useCollection, useFirebase, useMemoFirebase, useUser } from '@/firebase';
-import { collection, query, where, getDocs } from 'firebase/firestore';
+import { collection, query, where, getDocs, writeBatch, doc } from 'firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
+import { mockTasks } from '@/lib/data';
 
 export default function DashboardPage() {
   const { firestore } = useFirebase();
@@ -44,11 +45,28 @@ export default function DashboardPage() {
             const firstProject = projectsSnapshot.docs[0];
             setActiveProjectId(firstProject.id);
           } else {
-            // Handle case where workspace has no projects
-             setActiveProjectId(null);
+             // 3. If no projects, create a sample project and tasks
+            const batch = writeBatch(firestore);
+            const projectId = `proj-${user.uid.substring(0, 8)}`;
+            const projectRef = doc(firestore, `workspaces/${userWorkspace.id}/projects`, projectId);
+            batch.set(projectRef, {
+              id: projectId,
+              workspaceId: userWorkspace.id,
+              name: 'NexusFlow UI Relaunch',
+              budget: 50000,
+              tokenUsage: 12500,
+            });
+
+            mockTasks.forEach(task => {
+                const taskRef = doc(firestore, `workspaces/${userWorkspace.id}/projects/${projectId}/tasks`, task.id);
+                batch.set(taskRef, { ...task, projectId });
+            });
+            
+            await batch.commit();
+            setActiveProjectId(projectId);
           }
         } else {
-          // Handle case where user is not in any workspace
+          // Handle case where user is not in any workspace (should be handled by signup)
           setActiveWorkspaceId(null);
           setActiveProjectId(null);
         }
@@ -110,7 +128,7 @@ export default function DashboardPage() {
     <div className="flex flex-col gap-8">
       <div>
         <h1 className="text-3xl font-bold tracking-tight font-headline">Project Dashboard</h1>
-        <p className="text-muted-foreground">Overview of your NexusFlow UI Relaunch project.</p>
+        <p className="text-muted-foreground">Overview of your active project.</p>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 md:gap-8 lg:grid-cols-4">
@@ -138,7 +156,7 @@ export default function DashboardPage() {
         <Card>
           <CardHeader>
             <CardTitle>Team Activity</CardTitle>
-          </CardHeader>
+          </Header>
           <CardContent>
             <p className="text-sm text-muted-foreground">Activity feed coming soon.</p>
           </CardContent>
@@ -147,7 +165,7 @@ export default function DashboardPage() {
 
       <div>
         <h2 className="text-2xl font-bold tracking-tight font-headline mb-4">Task Board</h2>
-        {isLoading || !projectTasks ? (
+        {isLoading || !projectTasks || !activeWorkspaceId || !activeProjectId ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <Skeleton className="h-96" />
             <Skeleton className="h-96" />

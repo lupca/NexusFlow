@@ -81,7 +81,7 @@ function Breadcrumbs() {
   );
 }
 
-export function DashboardHeader() {
+export function DashboardHeader({ projectId, workspaceId }: { projectId: string | null; workspaceId: string | null; }) {
   return (
     <header className="sticky top-0 flex h-16 items-center gap-4 border-b bg-background px-4 md:px-6 z-10">
       <MobileNav />
@@ -97,7 +97,7 @@ export function DashboardHeader() {
             />
           </div>
         </form>
-        <AIChatButton />
+        <AIChatButton projectId={projectId} workspaceId={workspaceId} />
       </div>
     </header>
   );
