@@ -8,7 +8,13 @@ import { useFirebase, updateDocumentNonBlocking } from '@/firebase';
 
 const columns: TaskStatus[] = ['Backlog', 'Todo', 'In Progress', 'Done'];
 
-export function KanbanBoard({ tasks: initialTasks }: { tasks: Task[] }) {
+interface KanbanBoardProps {
+  tasks: Task[];
+  workspaceId: string | null;
+  projectId: string | null;
+}
+
+export function KanbanBoard({ tasks: initialTasks, workspaceId, projectId }: KanbanBoardProps) {
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
   const { firestore } = useFirebase();
 
@@ -21,7 +27,7 @@ export function KanbanBoard({ tasks: initialTasks }: { tasks: Task[] }) {
     const taskId = e.dataTransfer.getData('taskId');
     const task = tasks.find(t => t.id === taskId);
 
-    if (task && firestore) {
+    if (task && firestore && workspaceId && projectId) {
       // Optimistically update UI
       setTasks(prevTasks =>
         prevTasks.map(t => (t.id === taskId ? { ...t, status: newStatus } : t))
@@ -30,7 +36,7 @@ export function KanbanBoard({ tasks: initialTasks }: { tasks: Task[] }) {
       // Persist change to Firestore
       const taskRef = doc(
         firestore,
-        `/workspaces/ws-1/projects/${task.projectId}/tasks/${taskId}`
+        `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}`
       );
       updateDocumentNonBlocking(taskRef, { status: newStatus });
     }

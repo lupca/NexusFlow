@@ -59,7 +59,8 @@ service cloud.firestore {
      * This is the core rule for the collaborative access model.
      */
     function isWorkspaceMember(workspaceId) {
-      return isSignedIn() && request.auth.uid in get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.members;
+      let workspaceDoc = get(/databases/$(database)/documents/workspaces/$(workspaceId));
+      return isSignedIn() && workspaceDoc.data.members.hasAny([request.auth.uid]);
     }
 
     /**

@@ -8,12 +8,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NexusFlowLogo } from '@/components/icons/logo';
-import { useAuth, useUser } from '@/firebase';
+import { useAuth, useFirebase, useUser } from '@/firebase';
 import {
   GoogleAuthProvider,
   signInWithPopup,
   createUserWithEmailAndPassword,
+  User,
 } from 'firebase/auth';
+import { doc, setDoc, writeBatch } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2 } from 'lucide-react';
 
@@ -42,6 +44,7 @@ function GoogleIcon() {
 
 export default function SignupPage() {
   const auth = useAuth();
+  const { firestore } = useFirebase();
   const { user, isUserLoading } = useUser();
   const router = useRouter();
   const { toast } = useToast();
@@ -55,11 +58,36 @@ export default function SignupPage() {
     }
   }, [user, isUserLoading, router]);
 
+  const createInitialUserData = async (newUser: User) => {
+    if (!firestore) return;
+    const batch = writeBatch(firestore);
+
+    // 1. Create user document
+    const userRef = doc(firestore, 'users', newUser.uid);
+    batch.set(userRef, {
+      id: newUser.uid,
+      email: newUser.email,
+      displayName: newUser.displayName || email.split('@')[0],
+    });
+
+    // 2. Create a personal workspace for the user
+    const workspaceId = `ws-${newUser.uid}`;
+    const workspaceRef = doc(firestore, 'workspaces', workspaceId);
+    batch.set(workspaceRef, {
+      id: workspaceId,
+      name: 'My Workspace',
+      members: [newUser.uid],
+    });
+    
+    await batch.commit();
+  };
+
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     try {
-      await createUserWithEmailAndPassword(auth, email, password);
+      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      await createInitialUserData(userCredential.user);
       // Let the useEffect handle redirection
     } catch (error: any) {
       toast({
@@ -75,7 +103,13 @@ export default function SignupPage() {
     setIsLoading(true);
     try {
       const provider = new GoogleAuthProvider();
-      await signInWithPopup(auth, provider);
+      const userCredential = await signInWithPopup(auth, provider);
+      
+      // Check if this is a new user
+      const isNewUser = userCredential.user.metadata.creationTime === userCredential.user.metadata.lastSignInTime;
+      if (isNewUser) {
+        await createInitialUserData(userCredential.user);
+      }
       // Let the useEffect handle redirection
     } catch (error: any) {
       toast({

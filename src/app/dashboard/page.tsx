@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Activity, CreditCard, DollarSign, Users, Loader2 } from 'lucide-react';
 import StatCard from '@/components/dashboard/stat-card';
@@ -8,13 +8,15 @@ import GanttChart from '@/components/dashboard/gantt-chart';
 import { KanbanBoard } from '@/components/dashboard/kanban/kanban-board';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useCollection, useFirebase, useMemoFirebase, useUser } from '@/firebase';
-import { collection } from 'firebase/firestore';
+import { collection, query, where, getDocs } from 'firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export default function DashboardPage() {
   const { firestore } = useFirebase();
   const { user, isUserLoading } = useUser();
   const router = useRouter();
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isUserLoading && !user) {
@@ -22,9 +24,46 @@ export default function DashboardPage() {
     }
   }, [user, isUserLoading, router]);
 
+  useEffect(() => {
+    const findUserWorkspaceAndProject = async () => {
+      if (user && firestore) {
+        // 1. Find workspace where user is a member
+        const workspacesRef = collection(firestore, 'workspaces');
+        const q = query(workspacesRef, where('members', 'array-contains', user.uid));
+        const querySnapshot = await getDocs(q);
+
+        if (!querySnapshot.empty) {
+          const userWorkspace = querySnapshot.docs[0];
+          setActiveWorkspaceId(userWorkspace.id);
+
+          // 2. Find the first project in that workspace
+          const projectsRef = collection(firestore, `workspaces/${userWorkspace.id}/projects`);
+          const projectsSnapshot = await getDocs(projectsRef);
+
+          if (!projectsSnapshot.empty) {
+            const firstProject = projectsSnapshot.docs[0];
+            setActiveProjectId(firstProject.id);
+          } else {
+            // Handle case where workspace has no projects
+             setActiveProjectId(null);
+          }
+        } else {
+          // Handle case where user is not in any workspace
+          setActiveWorkspaceId(null);
+          setActiveProjectId(null);
+        }
+      }
+    };
+
+    findUserWorkspaceAndProject();
+  }, [user, firestore]);
+
   const tasksQuery = useMemoFirebase(
-    () => (firestore ? collection(firestore, '/workspaces/ws-1/projects/proj-1/tasks') : null),
-    [firestore]
+    () =>
+      firestore && activeWorkspaceId && activeProjectId
+        ? collection(firestore, `/workspaces/${activeWorkspaceId}/projects/${activeProjectId}/tasks`)
+        : null,
+    [firestore, activeWorkspaceId, activeProjectId]
   );
   const { data: projectTasks, isLoading } = useCollection(tasksQuery);
 
@@ -43,8 +82,9 @@ export default function DashboardPage() {
     },
     overdue: {
       value: `+${
-        projectTasks?.filter(t => new Date(t.dueDate) < new Date() && t.status !== 'Done').length ??
-        0
+        projectTasks?.filter(
+          t => new Date(t.dueDate) < new Date() && t.status !== 'Done'
+        ).length ?? 0
       }`,
       label: 'Overdue Tasks',
       change: '+1 since yesterday',
@@ -115,7 +155,7 @@ export default function DashboardPage() {
             <Skeleton className="h-96" />
           </div>
         ) : (
-          <KanbanBoard tasks={projectTasks} />
+          <KanbanBoard tasks={projectTasks} workspaceId={activeWorkspaceId} projectId={activeProjectId} />
         )}
       </div>
     </div>
