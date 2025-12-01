@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import type { Task, TaskStatus } from '@/lib/types';
 import { KanbanColumn } from './kanban-column';
 import { doc } from 'firebase/firestore';
@@ -10,12 +9,11 @@ const columns: TaskStatus[] = ['Backlog', 'Todo', 'In Progress', 'Done'];
 
 interface KanbanBoardProps {
   tasks: Task[];
-  workspaceId: string | null;
-  projectId: string | null;
+  workspaceId: string;
+  projectId: string;
 }
 
-export function KanbanBoard({ tasks: initialTasks, workspaceId, projectId }: KanbanBoardProps) {
-  const [tasks, setTasks] = useState<Task[]>(initialTasks);
+export function KanbanBoard({ tasks, workspaceId, projectId }: KanbanBoardProps) {
   const { firestore } = useFirebase();
 
   const handleDragStart = (e: React.DragEvent<HTMLDivElement>, taskId: string) => {
@@ -27,13 +25,9 @@ export function KanbanBoard({ tasks: initialTasks, workspaceId, projectId }: Kan
     const taskId = e.dataTransfer.getData('taskId');
     const task = tasks.find(t => t.id === taskId);
 
-    if (task && firestore && workspaceId && projectId) {
-      // Optimistically update UI
-      setTasks(prevTasks =>
-        prevTasks.map(t => (t.id === taskId ? { ...t, status: newStatus } : t))
-      );
-
-      // Persist change to Firestore
+    if (task && firestore && workspaceId && projectId && task.status !== newStatus) {
+      // Note: Optimistic UI update is now handled by the parent component's `useCollection` hook.
+      // This component just triggers the update.
       const taskRef = doc(
         firestore,
         `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}`
