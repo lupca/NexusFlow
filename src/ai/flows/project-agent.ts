@@ -20,11 +20,7 @@ import {
 } from 'firebase/firestore';
 import { getFirebase } from '@/firebase/server-init';
 import { defineFirestoreRetriever } from '@genkit-ai/firebase';
-import {
-  devLocalVectorStore,
-  gemini15Flash,
-  gemini15Pro,
-} from '@genkit-ai/google-genai';
+import { devLocalVectorStore } from '@genkit-ai/google-genai';
 import { retrieve } from 'genkit';
 import { Document } from 'genkit/document';
 
@@ -200,7 +196,7 @@ export async function projectAgentFlow(input: ProjectAgentInput): Promise<Projec
   // We use gemini-1.5-flash for fast routing to the correct tool.
   const agentPrompt = ai.definePrompt({
     name: 'projectAgentPrompt',
-    models: [gemini15Flash],
+    model: ai.model('gemini-1.5-flash'),
     tools: [createTaskTool, queryTasksTool, updateResourceTool],
     system: `You are an AI project management assistant.
       Your role is to help users manage their projects by creating, querying, and updating tasks.
