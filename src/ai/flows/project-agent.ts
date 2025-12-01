@@ -10,8 +10,8 @@ import { z } from 'genkit';
 import { adminFirestore } from '@/firebase/admin';
 import * as admin from 'firebase-admin';
 
-// 1. SCHEMAS AND TYPES
-export const ProjectAgentInputSchema = z.object({
+// 1. SCHEMAS AND TYPES (Internal to this file)
+const ProjectAgentInputSchema = z.object({
   userInput: z.string().describe('User command or question'),
   projectId: z.string().describe('The current project context ID'),
   workspaceId: z.string().describe('The current workspace context ID'),
@@ -19,7 +19,7 @@ export const ProjectAgentInputSchema = z.object({
 });
 export type ProjectAgentInput = z.infer<typeof ProjectAgentInputSchema>;
 
-export const ProjectAgentOutputSchema = z.object({
+const ProjectAgentOutputSchema = z.object({
   output: z.string().describe("The result of the agent's action."),
   taskId: z.string().optional().describe('The ID of any task that was created or modified.'),
   projectId: z.string().optional().describe('The ID of any project that was created.'),
@@ -27,7 +27,7 @@ export const ProjectAgentOutputSchema = z.object({
 });
 export type ProjectAgentOutput = z.infer<typeof ProjectAgentOutputSchema>;
 
-// 2. PUBLIC WRAPPER FUNCTION
+// 2. PUBLIC WRAPPER FUNCTION (The only export)
 export async function projectAgent(input: ProjectAgentInput): Promise<ProjectAgentOutput> {
   return await projectAgentFlow(input);
 }
@@ -156,8 +156,8 @@ const createWorkspaceTool = ai.defineTool(
 );
 
 
-// 4. MAIN FLOW (Manual RAG + Tool-Calling)
-export const projectAgentFlow = ai.defineFlow(
+// 4. MAIN FLOW (Internal Genkit Flow)
+const projectAgentFlow = ai.defineFlow(
   {
     name: 'projectAgentFlow',
     inputSchema: ProjectAgentInputSchema,
@@ -165,7 +165,7 @@ export const projectAgentFlow = ai.defineFlow(
   },
   async ({ userInput, projectId, workspaceId, userId }) => {
     try {
-      // --- STEP 1: RETRIEVAL (Manual implementation) ---
+      // --- STEP 1: RETRIEVAL (Manual RAG) ---
       const queryEmbedding = await ai.embed({
         embedder: 'googleai/text-embedding-004',
         content: userInput,
