@@ -13,7 +13,6 @@ import { z } from 'genkit';
 import { defineFirestoreRetriever } from '@genkit-ai/firebase';
 import { devLocalVectorStore } from '@genkit-ai/google-genai';
 import { Document, part } from 'genkit/document';
-import { retrieve } from 'genkit';
 
 // Define the structure of a Task document for the retriever.
 const TaskDocumentSchema = z.object({
@@ -92,7 +91,7 @@ const semanticTaskSearchFlow = ai.defineFlow(
     // await localTaskStore.add(docs);
 
     // Retrieve relevant documents based on the user's query.
-    const documents = await retrieve({
+    const documents = await ai.retrieve({
       retriever: tasksRetriever, // Switch to localTasksRetriever for local dev
       query: input.query,
       options: {

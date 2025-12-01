@@ -10,8 +10,7 @@
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
 import { adminFirestore } from '@/firebase/admin';
-import { defineFirestoreRetriever } from '@genkit-ai/firebase/firestore';
-import { retrieve } from 'genkit/ai';
+import { defineFirestoreRetriever } from '@genkit-ai/firebase';
 import { Document } from 'genkit/document';
 import * as admin from 'firebase-admin';
 
@@ -29,7 +28,7 @@ export const ProjectAgentInputSchema = z.object({
 export type ProjectAgentInput = z.infer<typeof ProjectAgentInputSchema>;
 
 export const ProjectAgentOutputSchema = z.object({
-  output: z.string().describe('The result of the agent\'s action.'),
+  output: z.string().describe("The result of the agent's action."),
   taskId: z.string().optional().describe('The ID of any task that was created or modified.'),
 });
 export type ProjectAgentOutput = z.infer<typeof ProjectAgentOutputSchema>;
@@ -148,7 +147,7 @@ const UpdateResourceSchema = z.object({
 const updateResourceTool = ai.defineTool(
     {
         name: 'updateResource',
-        description: 'Update a task\'s details like assignee, status, or priority.',
+        description: "Update a task's details like assignee, status, or priority.",
         inputSchema: UpdateResourceSchema,
         outputSchema: z.string(),
     },
@@ -178,7 +177,7 @@ export const projectAgentFlow = ai.defineFlow(
   },
   async (input) => {
     // 1. Retrieve relevant documents for RAG
-    const contextDocs = await retrieve({
+    const contextDocs = await ai.retrieve({
       retriever: tasksRetriever,
       query: input.userInput,
       options: {
