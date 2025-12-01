@@ -38,12 +38,12 @@ export type ProjectAgentOutput = z.infer<typeof ProjectAgentOutputSchema>;
 // //////////////////////////////////////////////////////////////////
 
 // This retriever will fetch task descriptions from Firestore to provide context to the LLM.
-// NOTE: This requires the Firestore Vector Search extension to be configured.
+// It is configured to match the Vector Search with Firestore extension settings.
 const tasksRetriever = defineFirestoreRetriever({
   name: 'tasksRetriever',
   collection: `workspaces/{workspaceId}/projects/{projectId}/tasks`,
   contentField: 'description',
-  vectorField: 'embedding',
+  vectorField: 'vectorEmbedding', // Matches the field name in the Task type
 });
 
 
@@ -81,6 +81,7 @@ const createTaskTool = ai.defineTool(
     const docRef = await tasksRef.add({
       ...input,
       projectId,
+      workspaceId, // Ensure workspaceId is stored for rule consistency
       status: 'Todo',
       startDate: new Date().toISOString(),
       dependencies: [],
@@ -205,7 +206,7 @@ export const projectAgentFlow = ai.defineFlow(
     // 2. Format documents to be included in the system prompt.
     // This avoids the conflict of passing both `documents` and `tools`.
     const contextString = contextDocs
-      .map(doc => `Context: ${doc.text()}`)
+      .map(doc => `- ${doc.text()}`)
       .join('\n');
 
     // 3. Execute the prompt with tools and context in the prompt.
@@ -215,10 +216,11 @@ export const projectAgentFlow = ai.defineFlow(
         model: ai.model('gemini-1.5-flash'),
         tools: [createTaskTool, queryTasksTool, updateResourceTool],
         config: {
-           system: `You are an AI project management assistant.
+           system: `You are an AI project management assistant for a platform called NexusFlow.
 Your role is to help users manage their projects by creating, querying, and updating tasks.
 Use the provided tools to fulfill the user's request.
 If the user asks a general question, use the context from the retrieved documents to answer.
+When creating a task, confirm the action by stating the task title and its new ID.
 Today's date is ${new Date().toISOString().split('T')[0]}.
 
 Here is some relevant context from existing tasks:

@@ -11,8 +11,6 @@
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
 import { defineFirestoreRetriever } from '@genkit-ai/firebase';
-import { devLocalVectorStore } from '@genkit-ai/google-genai';
-import { Document, part } from 'genkit/document';
 
 // Define the structure of a Task document for the retriever.
 const TaskDocumentSchema = z.object({
@@ -45,28 +43,14 @@ export type SemanticTaskSearchOutput = z.infer<
   typeof SemanticTaskSearchOutputSchema
 >;
 
-// To use Firestore for vector search, you first need to set up the Firestore Vector Search extension.
-// Once set up, you can define a retriever like this.
-// Note: You must create a composite index in Firestore for this to work.
-const tasksRetriever = defineFirestoreRetriever(
-  'workspaces/{workspaceId}/projects/{projectId}/tasks',
-  {
-    name: 'tasksRetriever',
-    fields: {
-      content: 'description', // The field containing the text to embed and search.
-      vector: 'vectorEmbedding', // The field where the vector is stored.
-    },
-  }
-);
-
-
-// For development, we can use a local in-memory vector store.
-const localTaskStore = devLocalVectorStore({
-  name: 'localTaskStore',
+// This retriever will fetch task descriptions from Firestore to provide context to the LLM.
+// It is configured to match the Vector Search with Firestore extension settings.
+const tasksRetriever = defineFirestoreRetriever({
+  name: 'tasksRetriever',
+  collection: `workspaces/{workspaceId}/projects/{projectId}/tasks`,
+  contentField: 'description',
+  vectorField: 'vectorEmbedding', // Matches the field name in the Task type
 });
-const localTasksRetriever = localTaskStore.asRetriever(
-  'localTasksRetriever'
-);
 
 export async function semanticTaskSearch(
   input: SemanticTaskSearchInput
@@ -81,31 +65,22 @@ const semanticTaskSearchFlow = ai.defineFlow(
     outputSchema: SemanticTaskSearchOutputSchema,
   },
   async input => {
-    // In a production environment, you would use the `tasksRetriever`.
-    // For this example, we will use the local retriever.
-    // First, we'd need to populate the local store with some data.
-    // This is a placeholder for where you would fetch tasks and add them to the store.
-    
-    // Example of how you might add documents (you'd fetch these from Firestore):
-    // const docs = mockTasks.map(t => Document.fromText(t.title, { ...t }));
-    // await localTaskStore.add(docs);
-
     // Retrieve relevant documents based on the user's query.
     const documents = await ai.retrieve({
-      retriever: tasksRetriever, // Switch to localTasksRetriever for local dev
+      retriever: tasksRetriever,
       query: input.query,
       options: {
         k: 5, // Get the top 5 most relevant tasks.
-        where: {
-          projectId: { '==': input.projectId },
-          workspaceId: { '==': input.workspaceId },
-        },
+        __pathParams: {
+            workspaceId: input.workspaceId,
+            projectId: input.projectId
+        }
       },
     });
 
     // We can also use the retrieved documents to provide more context to an LLM.
     const llmResponse = await ai.generate({
-      model: ai.model('gemini-1.5-pro'),
+      model: ai.model('gemini-1.5-flash'),
       prompt: `Based on the user's query and the following tasks, provide a summary. Query: ${input.query}`,
       documents: documents,
     });
