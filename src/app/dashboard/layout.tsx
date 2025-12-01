@@ -53,7 +53,7 @@ export default function DashboardLayout({
     };
 
     findUserWorkspaceAndProject();
-  }, [user, firestore]);
+  }, [user?.uid, firestore]);
   
   return (
     <SidebarProvider>

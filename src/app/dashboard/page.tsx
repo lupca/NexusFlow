@@ -18,6 +18,7 @@ export default function DashboardPage() {
   const router = useRouter();
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const [isContextLoading, setIsContextLoading] = useState(true);
 
   useEffect(() => {
     if (!isUserLoading && !user) {
@@ -28,6 +29,7 @@ export default function DashboardPage() {
   useEffect(() => {
     const findUserWorkspaceAndProject = async () => {
       if (user && firestore) {
+        setIsContextLoading(true);
         // 1. Find workspace where user is a member
         const workspacesRef = collection(firestore, 'workspaces');
         const q = query(workspacesRef, where('members', 'array-contains', user.uid));
@@ -59,7 +61,7 @@ export default function DashboardPage() {
 
             mockTasks.forEach(task => {
                 const taskRef = doc(firestore, `workspaces/${userWorkspace.id}/projects/${projectId}/tasks`, task.id);
-                batch.set(taskRef, { ...task, projectId });
+                batch.set(taskRef, { ...task, projectId, workspaceId: userWorkspace.id });
             });
             
             await batch.commit();
@@ -70,11 +72,12 @@ export default function DashboardPage() {
           setActiveWorkspaceId(null);
           setActiveProjectId(null);
         }
+        setIsContextLoading(false);
       }
     };
 
     findUserWorkspaceAndProject();
-  }, [user, firestore]);
+  }, [user?.uid, firestore]);
 
   const tasksQuery = useMemoFirebase(
     () =>
@@ -83,7 +86,7 @@ export default function DashboardPage() {
         : null,
     [firestore, activeWorkspaceId, activeProjectId]
   );
-  const { data: projectTasks, isLoading } = useCollection(tasksQuery);
+  const { data: projectTasks, isLoading: areTasksLoading } = useCollection(tasksQuery);
 
   const stats = {
     budget: {
@@ -101,7 +104,7 @@ export default function DashboardPage() {
     overdue: {
       value: `+${
         projectTasks?.filter(
-          t => new Date(t.dueDate) < new Date() && t.status !== 'Done'
+          (t: any) => new Date(t.dueDate) < new Date() && t.status !== 'Done'
         ).length ?? 0
       }`,
       label: 'Overdue Tasks',
@@ -116,7 +119,7 @@ export default function DashboardPage() {
     },
   };
 
-  if (isUserLoading || !user || !activeWorkspaceId || !activeProjectId) {
+  if (isUserLoading || isContextLoading) {
     return (
       <div className="flex h-full w-full items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -144,7 +147,7 @@ export default function DashboardPage() {
             <CardTitle>Project Timeline</CardTitle>
           </CardHeader>
           <CardContent className="pl-2">
-            {isLoading || !projectTasks ? (
+            {areTasksLoading || !projectTasks ? (
               <Skeleton className="h-[350px] w-full" />
             ) : (
               <GanttChart tasks={projectTasks} />
@@ -165,7 +168,7 @@ export default function DashboardPage() {
 
       <div>
         <h2 className="text-2xl font-bold tracking-tight font-headline mb-4">Task Board</h2>
-        {isLoading || !projectTasks || !activeWorkspaceId || !activeProjectId ? (
+        {areTasksLoading || !projectTasks || !activeWorkspaceId || !activeProjectId ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <Skeleton className="h-96" />
             <Skeleton className="h-96" />
