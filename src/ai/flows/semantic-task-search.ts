@@ -10,9 +10,9 @@
 
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
+import { defineFirestoreRetriever } from '@genkit-ai/firebase';
 import {
   devLocalVectorStore,
-  defineFirestoreRetriever,
   geminiPro,
 } from '@genkit-ai/google-genai';
 import { Document, part } from 'genkit/document';

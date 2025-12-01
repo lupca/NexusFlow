@@ -19,8 +19,8 @@ import {
   doc,
 } from 'firebase/firestore';
 import { getFirebase } from '@/firebase/server-init';
+import { defineFirestoreRetriever } from '@genkit-ai/firebase';
 import {
-  defineFirestoreRetriever,
   devLocalVectorStore,
   gemini15Flash,
   gemini15Pro,
