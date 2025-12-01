@@ -50,14 +50,6 @@ export default function AIChatButton({ projectId, workspaceId }: AIChatButtonPro
         toast({ variant: 'destructive', title: 'Error', description: 'You must be logged in to use the AI Agent.' });
         return;
     }
-    
-    if (!projectId || !workspaceId) {
-      toast({
-        variant: 'destructive',
-        title: 'Project Context Missing',
-        description: 'The AI agent needs a project to work on. You can ask it to create a project or workspace.',
-      });
-    }
 
     const newMessages: Message[] = [...messages, { role: 'user', content: userInput }];
     setMessages(newMessages);
