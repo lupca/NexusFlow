@@ -43,7 +43,7 @@ const tasksRetriever = defineFirestoreRetriever({
   name: 'tasksRetriever',
   collection: `workspaces/{workspaceId}/projects/{projectId}/tasks`,
   contentField: 'description',
-  vectorField: 'vectorEmbedding',
+  vectorField: 'embedding',
 });
 
 
@@ -70,6 +70,10 @@ const createTaskTool = ai.defineTool(
   },
   async (input, context) => {
     const { projectId, workspaceId } = context.auth; // Passed from the flow
+
+    if (!projectId || !workspaceId) {
+      throw new Error('Project ID and Workspace ID are required.');
+    }
 
     const tasksRef = adminFirestore.collection(
       `workspaces/${workspaceId}/projects/${projectId}/tasks`
@@ -107,6 +111,10 @@ const queryTasksTool = ai.defineTool(
   },
   async (input, context) => {
     const { projectId, workspaceId } = context.auth;
+    
+    if (!projectId || !workspaceId) {
+      throw new Error('Project ID and Workspace ID are required.');
+    }
 
     let query: admin.firestore.Query<admin.firestore.DocumentData> = adminFirestore.collection(`workspaces/${workspaceId}/projects/${projectId}/tasks`);
 
@@ -153,6 +161,10 @@ const updateResourceTool = ai.defineTool(
     },
     async (input, context) => {
         const { projectId, workspaceId } = context.auth;
+        
+        if (!projectId || !workspaceId) {
+          throw new Error('Project ID and Workspace ID are required.');
+        }
 
         const taskRef = adminFirestore.doc(`workspaces/${workspaceId}/projects/${projectId}/tasks/${input.taskId}`);
         await taskRef.update({
@@ -182,10 +194,11 @@ export const projectAgentFlow = ai.defineFlow(
       query: input.userInput,
       options: {
         k: 3,
-        where: {
-          projectId: { '==': input.projectId },
-          workspaceId: { '==': input.workspaceId },
-        },
+        // Pass parameters for path variables
+        __pathParams: {
+          workspaceId: input.workspaceId,
+          projectId: input.projectId
+        }
       },
     });
 
