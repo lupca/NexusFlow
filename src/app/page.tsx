@@ -1,9 +1,13 @@
+'use client';
+
+import { useEffect } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NexusFlowLogo } from '@/components/icons/logo';
+import { useAuth, initiateAnonymousSignIn } from '@/firebase';
 
 function GoogleIcon() {
   return (
@@ -29,6 +33,11 @@ function GoogleIcon() {
 }
 
 export default function LoginPage() {
+  const auth = useAuth();
+  useEffect(() => {
+    initiateAnonymousSignIn(auth);
+  }, [auth]);
+
   return (
     <div className="flex min-h-screen w-full items-center justify-center bg-background p-4">
       <Card className="mx-auto w-full max-w-sm">
