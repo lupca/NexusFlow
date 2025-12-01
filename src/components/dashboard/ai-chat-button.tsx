@@ -14,7 +14,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { chatToTask } from '@/ai/flows/chat-to-task';
+import { projectAgentFlow } from '@/ai/flows/project-agent';
 
 interface AIChatButtonProps {
   projectId: string | null;
@@ -40,10 +40,10 @@ export default function AIChatButton({ projectId, workspaceId }: AIChatButtonPro
 
     setIsLoading(true);
     try {
-      const result = await chatToTask({ userInput, projectId, workspaceId });
+      const result = await projectAgentFlow({ userInput, projectId, workspaceId });
       toast({
         title: 'AI Action Completed!',
-        description: result.result || `Task with ID ${result.taskId} processed.`,
+        description: result.output,
       });
       setUserInput('');
       setOpen(false);
@@ -70,7 +70,7 @@ export default function AIChatButton({ projectId, workspaceId }: AIChatButtonPro
           <DialogHeader>
             <DialogTitle className="font-headline flex items-center gap-2">
               <Bot />
-              Chat-to-Action
+              Project Agent
             </DialogTitle>
             <DialogDescription>
               Use natural language to create, query, or manage tasks. For example, &quot;Create a
