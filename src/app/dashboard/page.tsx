@@ -1,0 +1,79 @@
+import { Activity, ArrowUpRight, CreditCard, DollarSign, Users } from 'lucide-react';
+import StatCard from '@/components/dashboard/stat-card';
+import GanttChart from '@/components/dashboard/gantt-chart';
+import { KanbanBoard } from '@/components/dashboard/kanban/kanban-board';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { mockTasks } from '@/lib/data';
+
+export default function DashboardPage() {
+  const projectTasks = mockTasks.filter(t => t.projectId === 'proj-1');
+  
+  const stats = {
+    budget: {
+      value: '$24,300',
+      label: 'Remaining Budget',
+      change: '-12.5% from last month',
+      icon: DollarSign,
+    },
+    inProgress: {
+      value: `+${projectTasks.filter(t => t.status === 'In Progress').length}`,
+      label: 'Tasks In Progress',
+      change: '+2 since last week',
+      icon: Activity,
+    },
+    overdue: {
+      value: `+${projectTasks.filter(t => new Date(t.dueDate) < new Date() && t.status !== 'Done').length}`,
+      label: 'Overdue Tasks',
+      change: '+1 since yesterday',
+      icon: CreditCard,
+    },
+    totalTasks: {
+      value: `${projectTasks.length}`,
+      label: 'Total Tasks',
+      change: '+5 this month',
+      icon: Users
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-8">
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight font-headline">Project Dashboard</h1>
+        <p className="text-muted-foreground">Overview of your NexusFlow UI Relaunch project.</p>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2 md:gap-8 lg:grid-cols-4">
+        <StatCard {...stats.budget} />
+        <StatCard {...stats.inProgress} />
+        <StatCard {...stats.overdue} />
+        <StatCard {...stats.totalTasks} />
+      </div>
+
+      <div className="grid gap-4 md:gap-8 lg:grid-cols-2 xl:grid-cols-3">
+        <Card className="xl:col-span-2">
+          <CardHeader>
+            <CardTitle>Project Timeline</CardTitle>
+          </CardHeader>
+          <CardContent className="pl-2">
+            <GanttChart tasks={projectTasks} />
+          </CardContent>
+        </Card>
+        
+        {/* Placeholder for more cards */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Team Activity</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-muted-foreground">Activity feed coming soon.</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      <div>
+        <h2 className="text-2xl font-bold tracking-tight font-headline mb-4">Task Board</h2>
+        <KanbanBoard tasks={projectTasks} />
+      </div>
+    </div>
+  );
+}
