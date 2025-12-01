@@ -13,10 +13,10 @@ import { z } from 'genkit';
 import {
   devLocalVectorStore,
   defineFirestoreRetriever,
+  geminiPro,
 } from '@genkit-ai/google-genai';
 import { Document, part } from 'genkit/document';
-import { geminiPro } from 'genkit/models';
-import { retrieve } from 'genkit/ai';
+import { retrieve } from 'genkit';
 
 // Define the structure of a Task document for the retriever.
 const TaskDocumentSchema = z.object({

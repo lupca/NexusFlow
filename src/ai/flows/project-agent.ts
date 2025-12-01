@@ -22,9 +22,10 @@ import { getFirebase } from '@/firebase/server-init';
 import {
   defineFirestoreRetriever,
   devLocalVectorStore,
+  gemini15Flash,
+  gemini15Pro,
 } from '@genkit-ai/google-genai';
-import { gemini15Flash, gemini15Pro } from 'genkit/models';
-import { retrieve } from 'genkit/ai';
+import { retrieve } from 'genkit';
 import { Document } from 'genkit/document';
 
 // //////////////////////////////////////////////////////////////////
