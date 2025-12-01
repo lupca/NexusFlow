@@ -50,10 +50,10 @@ export type SemanticTaskSearchOutput = z.infer<
 // Once set up, you can define a retriever like this.
 // Note: You must create a composite index in Firestore for this to work.
 const tasksRetriever = defineFirestoreRetriever({
-  name: 'tasksRetriever',
-  collection: 'workspaces/{workspaceId}/projects/{projectId}/tasks',
-  contentField: 'description', // The field containing the text to embed and search.
-  vectorField: 'vectorEmbedding', // The field where the vector is stored.
+    name: 'tasksRetriever',
+    collection: 'workspaces/{workspaceId}/projects/{projectId}/tasks',
+    contentField: 'description', // The field containing the text to embed and search.
+    vectorField: 'vectorEmbedding', // The field where the vector is stored.
 });
 
 // For development, we can use a local in-memory vector store.

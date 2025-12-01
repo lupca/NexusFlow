@@ -50,10 +50,10 @@ export type ProjectAgentOutput = z.infer<typeof ProjectAgentOutputSchema>;
 // This retriever will fetch task descriptions from Firestore to provide context to the LLM.
 // NOTE: This requires the Firestore Vector Search extension to be configured.
 const tasksRetriever = defineFirestoreRetriever({
-  name: 'tasksRetriever',
-  collection: 'workspaces/{workspaceId}/projects/{projectId}/tasks',
-  contentField: 'description',
-  vectorField: 'vectorEmbedding',
+    name: 'tasksRetriever',
+    collection: `workspaces/{workspaceId}/projects/{projectId}/tasks`,
+    contentField: 'description',
+    vectorField: 'vectorEmbedding',
 });
 
 // //////////////////////////////////////////////////////////////////
