@@ -1,16 +1,26 @@
 'use client';
 
-import { Activity, CreditCard, DollarSign, Users } from 'lucide-react';
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { Activity, CreditCard, DollarSign, Users, Loader2 } from 'lucide-react';
 import StatCard from '@/components/dashboard/stat-card';
 import GanttChart from '@/components/dashboard/gantt-chart';
 import { KanbanBoard } from '@/components/dashboard/kanban/kanban-board';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { useCollection, useFirebase, useMemoFirebase } from '@/firebase';
+import { useCollection, useFirebase, useMemoFirebase, useUser } from '@/firebase';
 import { collection } from 'firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export default function DashboardPage() {
   const { firestore } = useFirebase();
+  const { user, isUserLoading } = useUser();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!isUserLoading && !user) {
+      router.push('/');
+    }
+  }, [user, isUserLoading, router]);
 
   const tasksQuery = useMemoFirebase(
     () => (firestore ? collection(firestore, '/workspaces/ws-1/projects/proj-1/tasks') : null),
@@ -47,6 +57,14 @@ export default function DashboardPage() {
       icon: Users,
     },
   };
+
+  if (isUserLoading || !user) {
+    return (
+      <div className="flex h-full w-full items-center justify-center">
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-8">
