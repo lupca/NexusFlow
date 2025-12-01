@@ -7,14 +7,14 @@
 
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
-import { adminFirestore } from '@/firebase/admin';
+import { adminFirestore, adminAuth } from '@/lib/firebase-admin';
 import * as admin from 'firebase-admin';
 
 // 1. SCHEMAS AND TYPES (Internal to this file)
 const ProjectAgentInputSchema = z.object({
   userInput: z.string().describe('User command or question'),
-  projectId: z.string().describe('The current project context ID'),
-  workspaceId: z.string().describe('The current workspace context ID'),
+  projectId: z.string().optional().describe('The current project context ID'),
+  workspaceId: z.string().optional().describe('The current workspace context ID'),
   userId: z.string().describe('The ID of the user making the request'),
 });
 export type ProjectAgentInput = z.infer<typeof ProjectAgentInputSchema>;
@@ -55,10 +55,10 @@ const createTaskTool = ai.defineTool(
     }),
   },
   async (input, context) => {
-    const { projectId, workspaceId } = context.auth; 
+    const { projectId, workspaceId } = context.auth || {};
 
     if (!projectId || !workspaceId) {
-      throw new Error('Project ID and Workspace ID are required to create a task.');
+      throw new Error('Project ID and Workspace ID are required to create a task. Ask the user to specify a project.');
     }
 
     const tasksRef = adminFirestore.collection(
@@ -102,9 +102,9 @@ const createProjectTool = ai.defineTool(
     }),
   },
   async (input, context) => {
-    const { workspaceId } = context.auth;
+    const { workspaceId } = context.auth || {};
     if (!workspaceId) {
-      throw new Error('Workspace ID is required to create a project.');
+      throw new Error('Workspace ID is required to create a project. Ask the user to create a workspace first.');
     }
 
     const projectsRef = adminFirestore.collection(`workspaces/${workspaceId}/projects`);
@@ -139,7 +139,7 @@ const createWorkspaceTool = ai.defineTool(
     }),
   },
   async (input, context) => {
-    const { userId } = context.auth;
+    const { userId } = context.auth || {};
     if(!userId) {
         throw new Error('A user ID is required to create a workspace.');
     }
@@ -168,26 +168,35 @@ const projectAgentFlow = ai.defineFlow(
   async ({ userInput, projectId, workspaceId, userId }) => {
     try {
       // --- STEP 1: RETRIEVAL (Manual RAG) ---
-      const queryEmbedding = await ai.embed({
-        embedder: 'googleai/text-embedding-004',
-        content: userInput,
-      });
+      let relevantTasksContext = "No project context provided.";
+      if (workspaceId && projectId) {
+        const queryEmbedding = await ai.embed({
+          embedder: 'googleai/text-embedding-004',
+          content: userInput,
+        });
 
-      const tasksRef = adminFirestore.collection(
-        `workspaces/${workspaceId}/projects/${projectId}/tasks`
-      );
-      
-      const vectorQuery = tasksRef.findNearest('vectorEmbedding', queryEmbedding, {
-        limit: 5,
-        distanceMeasure: 'COSINE',
-      });
+        const tasksRef = adminFirestore.collection(
+          `workspaces/${workspaceId}/projects/${projectId}/tasks`
+        );
+        
+        const vectorQuery = tasksRef.findNearest('vectorEmbedding', queryEmbedding, {
+          limit: 5,
+          distanceMeasure: 'COSINE',
+        });
 
-      const snapshot = await vectorQuery.get();
-      
-      const relevantTasksContext = snapshot.docs.map(doc => {
-        const d = doc.data();
-        return `- Task ID: ${doc.id}\n  Title: ${d.title}\n  Status: ${d.status}\n  Description: ${d.description || 'N/A'}`;
-      }).join('\n\n');
+        const snapshot = await vectorQuery.get();
+        
+        const tasks = snapshot.docs.map(doc => {
+          const d = doc.data();
+          return `- Task ID: ${doc.id}\n  Title: ${d.title}\n  Status: ${d.status}\n  Description: ${d.description || 'N/A'}`;
+        }).join('\n\n');
+        if (tasks) {
+          relevantTasksContext = tasks;
+        } else {
+          relevantTasksContext = "No relevant tasks found in the current project.";
+        }
+      }
+
 
       // --- STEP 2: GENERATION (Call Gemini with tools and context) ---
       const llmResponse = await ai.generate(
@@ -200,13 +209,13 @@ const projectAgentFlow = ai.defineFlow(
           
           Here is some relevant task information related to the user's question (found via Vector Search):
           -------------------
-          ${relevantTasksContext || "No relevant tasks found."}
+          ${relevantTasksContext}
           -------------------
 
           Your capabilities:
           1. Answer questions based on the provided task information.
-          2. Create new tasks using the 'createTask' tool.
-          3. Create new projects using the 'createProject' tool.
+          2. Create new tasks using the 'createTask' tool. If no project is specified, you must ask the user for one.
+          3. Create new projects using the 'createProject' tool. If no workspace is specified, you must ask the user to create one.
           4. Create new Workspaces for teams or companies using 'createWorkspace'. If the user asks to setup a new team or company space, use 'createWorkspace'.
           5. Keep your responses professional and concise.
           Today's date is ${new Date().toISOString().split('T')[0]}.
