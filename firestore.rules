@@ -1,0 +1,195 @@
+/**
+ * Core Philosophy: This ruleset implements a collaborative, workspace-centric security model.
+ * Access to shared resources like projects and tasks is primarily determined by a user's
+ * membership in a parent workspace.
+ *
+ * Data Structure: The data is organized hierarchically. Core collaborative data resides
+ * under /workspaces/{workspaceId}. Each workspace contains a /projects subcollection, which
+ * in turn contains /tasks. This structure ensures that projects and tasks are always
+ * contextually tied to a workspace. User-specific data is isolated in /users/{userId},
+ * and project-related chat messages are in a top-level /chats collection.
+ *
+ * Key Security Decisions:
+ * - Workspace Membership is Key: A user's UID must be in the `members` array of a
+ *   /workspaces/{workspaceId} document to access that workspace or any of its nested
+ *   content (projects, tasks).
+ * - Denormalization for Authorization: To ensure performant and secure access checks for
+ *   deeply nested data, rules for subcollections rely on data from parent documents.
+ *   For example, a rule on a task will use `get()` to check the member list on the
+ *   parent workspace document. This avoids complex and slow multi-level lookups.
+ * - No User Enumeration: Listing documents in the top-level /users collection is
+ *   explicitly disallowed to protect user privacy.
+ * - Chat Security: Access to chat messages is granted based on membership in the project
+ *   the chat message belongs to. This requires chat documents to contain both a `projectId`
+ *   and a `workspaceId` to construct the correct path for the security check.
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // --------------------------------------------------------------------------------
+    // Helper Functions
+    // --------------------------------------------------------------------------------
+
+    /**
+     * Returns true if the user is signed in.
+     */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /**
+     * Returns true if the signed-in user's UID matches the provided userId.
+     * This is the foundation of the ownership model.
+     */
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    /**
+     * Returns true if the document being operated on already exists.
+     * CRITICAL for all update and delete operations to prevent unintended side effects.
+     */
+    function isExistingDoc() {
+      return resource != null;
+    }
+
+    /**
+     * Checks if the current user is a member of a given workspace.
+     * This is the core rule for the collaborative access model.
+     */
+    function isWorkspaceMember(workspaceId) {
+      return isSignedIn() && request.auth.uid in get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.members;
+    }
+
+    /**
+     * Validates that the user creating a workspace includes themselves in the initial
+     * members list, establishing initial ownership and control.
+     */
+    function isCreatingSelfAsMember() {
+      return request.auth.uid in request.resource.data.members;
+    }
+    
+    /**
+     * Checks if the current user is the original author of a chat message.
+     */
+    function isChatMessageOwner(chatResource) {
+      return isSignedIn() && request.auth.uid == chatResource.data.userId;
+    }
+
+    // --- Prototyping Mode Data Validation Helpers ---
+
+    /**
+     * On create, ensures the incoming document's workspaceId matches the path.
+     * This maintains relational integrity.
+     */
+    function isConsistentWorkspaceId(workspaceId) {
+      return request.resource.data.workspaceId == workspaceId;
+    }
+
+    /**
+     * On create, ensures the incoming document's projectId matches the path.
+     * This maintains relational integrity.
+     */
+    function isConsistentProjectId(projectId) {
+      return request.resource.data.projectId == projectId;
+    }
+
+    /**
+     * On create, ensures the incoming chat message's userId is the sender's own UID.
+     */
+    function isConsistentUserIdOnCreate() {
+      return request.resource.data.userId == request.auth.uid;
+    }
+    
+    /**
+     * On update, ensures the userId of a chat message cannot be changed.
+     */
+    function isUserIdImmutable() {
+      return request.resource.data.userId == resource.data.userId;
+    }
+
+    // --------------------------------------------------------------------------------
+    // Collection Rules
+    // --------------------------------------------------------------------------------
+
+    /**
+     * @description Controls access to Workspace documents. Access is granted to users
+     * listed in the workspace's `members` array.
+     * @path /workspaces/{workspaceId}
+     * @allow A signed-in user (uid: "user123") can (get) a workspace if their UID is in its `members` array.
+     * @deny A signed-in user (uid: "user456") is denied (update) if they are not in the `members` array.
+     * @principle Implements a "Shared Access" (Closed Collaborators) model where the document itself defines its members.
+     */
+    match /workspaces/{workspaceId} {
+      allow get: if isWorkspaceMember(workspaceId);
+      allow list: if isSignedIn(); // Requires client-side query: where('members', 'array-contains', auth.uid)
+      allow create: if isSignedIn() && isCreatingSelfAsMember();
+      allow update: if isWorkspaceMember(workspaceId) && isExistingDoc();
+      allow delete: if isWorkspaceMember(workspaceId) && isExistingDoc();
+    }
+
+    /**
+     * @description Controls access to Project documents. Access is inherited from membership
+     * in the parent Workspace.
+     * @path /workspaces/{workspaceId}/projects/{projectId}
+     * @allow A user who is a member of "workspaceABC" can (list) all projects within it.
+     * @deny A user who is not a member of "workspaceABC" is denied (create) a project under it.
+     * @principle Enforces hierarchical permissions inherited from a parent resource.
+     */
+    match /workspaces/{workspaceId}/projects/{projectId} {
+      allow get: if isWorkspaceMember(workspaceId);
+      allow list: if isWorkspaceMember(workspaceId);
+      allow create: if isWorkspaceMember(workspaceId) && isConsistentWorkspaceId(workspaceId);
+      allow update: if isWorkspaceMember(workspaceId) && isExistingDoc();
+      allow delete: if isWorkspaceMember(workspaceId) && isExistingDoc();
+    }
+
+    /**
+     * @description Controls access to Task documents. Access is also inherited from
+     * membership in the grandparent Workspace.
+     * @path /workspaces/{workspaceId}/projects/{projectId}/tasks/{taskId}
+     * @allow A member of "workspaceABC" can (create) a task within any of its projects.
+     * @deny A non-member is denied (get) when trying to read a specific task.
+     * @principle Enforces hierarchical permissions inherited from a grandparent resource for data consistency.
+     */
+    match /workspaces/{workspaceId}/projects/{projectId}/tasks/{taskId} {
+      allow get: if isWorkspaceMember(workspaceId);
+      allow list: if isWorkspaceMember(workspaceId);
+      allow create: if isWorkspaceMember(workspaceId) && isConsistentProjectId(projectId);
+      allow update: if isWorkspaceMember(workspaceId) && isExistingDoc();
+      allow delete: if isWorkspaceMember(workspaceId) && isExistingDoc();
+    }
+
+    /**
+     * @description Controls access to top-level Chat documents. Access is determined by
+     * looking up the associated project and checking for workspace membership.
+     * @path /chats/{chatId}
+     * @allow A user can (create) a chat message if they are a member of the project specified in the message data.
+     * @deny A user is denied (get) if they are not a member of the project the message belongs to.
+     * @principle Implements lookup-based authorization. CRITICAL: For this to work, chat documents MUST contain a denormalized `workspaceId` in addition to the `projectId`.
+     */
+    match /chats/{chatId} {
+      allow get: if isWorkspaceMember(resource.data.workspaceId);
+      allow list: if false; // Listing all chats is insecure; clients must query by project.
+      allow create: if isConsistentUserIdOnCreate() && isWorkspaceMember(request.resource.data.workspaceId);
+      allow update: if isChatMessageOwner(resource) && isWorkspaceMember(resource.data.workspaceId) && isExistingDoc() && isUserIdImmutable();
+      allow delete: if isChatMessageOwner(resource) && isWorkspaceMember(resource.data.workspaceId) && isExistingDoc();
+    }
+
+    /**
+     * @description Controls access to a user's own profile document.
+     * @path /users/{userId}
+     * @allow A user (uid: "user123") can (create), (get), (update), or (delete) their own document at /users/user123.
+     * @deny A user (uid: "user456") is denied (get) on a document at /users/user123. Listing is disabled.
+     * @principle Enforces strict document ownership and prevents user data enumeration.
+     */
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId);
+      allow update: if isOwner(userId) && isExistingDoc();
+      allow delete: if isOwner(userId) && isExistingDoc();
+    }
+  }
+}

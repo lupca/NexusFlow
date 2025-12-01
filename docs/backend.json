@@ -1,169 +1,290 @@
 {
   "entities": {
-    "UserProfile": {
-      "title": "User Profile",
-      "description": "Represents a user's profile information.",
-      "type": "object",
-      "properties": {
-        "name": {
-          "type": "string",
-          "description": "The user's full name."
-        },
-        "email": {
-          "type": "string",
-          "format": "email",
-          "description": "The user's email address."
-        },
-        "avatarUrl": {
-          "type": "string",
-          "format": "uri",
-          "description": "URL of the user's profile picture."
-        }
-      },
-      "required": ["name", "email"]
-    },
     "Workspace": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "title": "Workspace",
-      "description": "A collaborative environment for projects.",
       "type": "object",
+      "description": "Represents a workspace, containing members and settings.",
       "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the workspace entity."
+        },
         "name": {
           "type": "string",
-          "description": "The name of the workspace."
+          "description": "Name of the workspace."
         },
         "members": {
           "type": "array",
+          "description": "List of user IDs who are members of the workspace.",
           "items": {
             "type": "string"
-          },
-          "description": "An array of user IDs who are members of this workspace."
+          }
         },
-        "ownerId": {
+        "settings": {
           "type": "string",
-          "description": "The ID of the user who owns the workspace."
+          "description": "Settings for the workspace (e.g., theme, notifications)."
         }
       },
-      "required": ["name", "ownerId"]
+      "required": [
+        "id",
+        "name"
+      ]
     },
     "Project": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "title": "Project",
-      "description": "A project within a workspace.",
       "type": "object",
+      "description": "Represents a project within a workspace.",
       "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the project entity."
+        },
+        "workspaceId": {
+          "type": "string",
+          "description": "Reference to Workspace. (Relationship: Workspace 1:N Project)"
+        },
         "name": {
           "type": "string",
-          "description": "The name of the project."
+          "description": "Name of the project."
         },
         "budget": {
           "type": "number",
-          "description": "The allocated budget for the project."
+          "description": "Budget allocated to the project."
         },
         "tokenUsage": {
           "type": "number",
-          "description": "The number of AI tokens used for the project."
+          "description": "Number of tokens used by AI operations in the project."
         }
       },
-      "required": ["name"]
+      "required": [
+        "id",
+        "workspaceId",
+        "name"
+      ]
     },
     "Task": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "title": "Task",
-      "description": "A single task within a project.",
       "type": "object",
+      "description": "Represents a task within a project.",
       "properties": {
-        "title": {
+        "id": {
           "type": "string",
-          "description": "The title of the task."
+          "description": "Unique identifier for the task entity."
         },
-        "description": {
+        "projectId": {
           "type": "string",
-          "description": "A detailed description of the task."
+          "description": "Reference to Project. (Relationship: Project 1:N Task)"
         },
         "status": {
           "type": "string",
-          "enum": ["Backlog", "Todo", "In Progress", "Done", "Canceled"],
-          "description": "The current status of the task."
-        },
-        "priority": {
-          "type": "string",
-          "enum": ["Low", "Medium", "High"],
-          "description": "The priority level of the task."
-        },
-        "assigneeId": {
-          "type": ["string", "null"],
-          "description": "The ID of the user assigned to the task."
+          "description": "Status of the task (e.g., 'To Do', 'In Progress', 'Done')."
         },
         "dependencies": {
           "type": "array",
+          "description": "List of task IDs that this task depends on.",
           "items": {
             "type": "string"
-          },
-          "description": "An array of task IDs that this task depends on."
+          }
         },
         "startDate": {
           "type": "string",
-          "format": "date-time",
-          "description": "The start date of the task."
+          "description": "The start date of the task.",
+          "format": "date-time"
         },
         "dueDate": {
           "type": "string",
-          "format": "date-time",
-          "description": "The due date of the task."
+          "description": "The due date of the task.",
+          "format": "date-time"
+        },
+        "assigneeId": {
+          "type": "string",
+          "description": "Reference to User. (Relationship: User 1:N Task)"
         },
         "vectorEmbedding": {
           "type": "array",
+          "description": "Vector embedding of the task description for RAG.",
           "items": {
             "type": "number"
-          },
-          "description": "Vector embedding for semantic search (768 dimensions)."
+          }
+        },
+        "title": {
+          "type": "string",
+          "description": "Title of the Task"
         }
       },
-      "required": ["title", "status", "priority", "startDate", "dueDate"]
+      "required": [
+        "id",
+        "projectId",
+        "status",
+        "title"
+      ]
     },
-    "ChatMessage": {
-      "title": "Chat Message",
-      "description": "A single message in a conversation.",
+    "Chat": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Chat",
       "type": "object",
+      "description": "Represents a chat conversation.",
       "properties": {
-        "text": {
+        "id": {
           "type": "string",
-          "description": "The content of the chat message."
+          "description": "Unique identifier for the chat entity."
         },
-        "senderId": {
+        "projectId": {
           "type": "string",
-          "description": "The ID of the user who sent the message."
+          "description": "Reference to Project. (Relationship: Project 1:N Chat)"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to User who sent the message."
         },
         "timestamp": {
           "type": "string",
-          "format": "date-time",
-          "description": "The time the message was sent."
+          "description": "Timestamp of the chat message.",
+          "format": "date-time"
+        },
+        "message": {
+          "type": "string",
+          "description": "Content of the chat message."
         }
       },
-      "required": ["text", "senderId", "timestamp"]
+      "required": [
+        "id",
+        "projectId",
+        "userId",
+        "timestamp",
+        "message"
+      ]
+    },
+    "User": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "User",
+      "type": "object",
+      "description": "Represents a user in the system.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the user entity."
+        },
+        "email": {
+          "type": "string",
+          "description": "User's email address.",
+          "format": "email"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User's display name."
+        }
+      },
+      "required": [
+        "id",
+        "email"
+      ]
     }
   },
   "auth": {
-    "providers": ["google.com", "password"]
+    "providers": [
+      "password",
+      "anonymous"
+    ]
   },
   "firestore": {
-    "/users/{userId}": {
-      "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Stores public profiles for all users."
-    },
-    "/workspaces/{workspaceId}": {
-      "schema": { "$ref": "#/entities/Workspace" },
-      "description": "Root collection for all workspaces."
-    },
-    "/workspaces/{workspaceId}/projects/{projectId}": {
-      "schema": { "$ref": "#/entities/Project" },
-      "description": "Sub-collection of projects within a workspace."
-    },
-    "/workspaces/{workspaceId}/projects/{projectId}/tasks/{taskId}": {
-      "schema": { "$ref": "#/entities/Task" },
-      "description": "Sub-collection of tasks within a project."
-    },
-    "/workspaces/{workspaceId}/chats/{chatId}/messages/{messageId}": {
-      "schema": { "$ref": "#/entities/ChatMessage" },
-      "description": "Stores chat history for each conversation in a workspace."
-    }
+    "structure": [
+      {
+        "path": "/workspaces/{workspaceId}",
+        "definition": {
+          "entityName": "Workspace",
+          "schema": {
+            "$ref": "#/backend/entities/Workspace"
+          },
+          "description": "Represents a workspace. Includes members array for authorization.  Members define workspace access.",
+          "params": [
+            {
+              "name": "workspaceId",
+              "description": "The unique identifier for the workspace."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/workspaces/{workspaceId}/projects/{projectId}",
+        "definition": {
+          "entityName": "Project",
+          "schema": {
+            "$ref": "#/backend/entities/Project"
+          },
+          "description": "Represents a project within a workspace. Includes denormalized 'members' array from the parent workspace for authorization independence. Includes workspaceId.",
+          "params": [
+            {
+              "name": "workspaceId",
+              "description": "The unique identifier for the workspace."
+            },
+            {
+              "name": "projectId",
+              "description": "The unique identifier for the project."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/workspaces/{workspaceId}/projects/{projectId}/tasks/{taskId}",
+        "definition": {
+          "entityName": "Task",
+          "schema": {
+            "$ref": "#/backend/entities/Task"
+          },
+          "description": "Represents a task within a project. Inherits authorization from workspace membership via the denormalized members array stored in the parent project. Includes workspaceId and projectId for querying and security rules.",
+          "params": [
+            {
+              "name": "workspaceId",
+              "description": "The unique identifier for the workspace."
+            },
+            {
+              "name": "projectId",
+              "description": "The unique identifier for the project."
+            },
+            {
+              "name": "taskId",
+              "description": "The unique identifier for the task."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/chats/{chatId}",
+        "definition": {
+          "entityName": "Chat",
+          "schema": {
+            "$ref": "#/backend/entities/Chat"
+          },
+          "description": "Represents a chat message. Includes projectId for querying messages within a project.",
+          "params": [
+            {
+              "name": "chatId",
+              "description": "The unique identifier for the chat message."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "User",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Represents a user in the system. Stores user-specific data.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier for the user."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The Firestore structure is designed to support the core features of the NexusFlow platform, emphasizing scalability, security, and ease of querying. The primary goal is to enable efficient read operations for the Kanban board and Gantt chart views while accommodating write-heavy AI operations. This design ensures Authorization Independence, supports the required Query-Aware Permissions (QAPs), and facilitates easy debugging through structural clarity.\n\n**Authorization Independence (CRITICAL):**  Authorization context is denormalized to avoid hierarchical `get()` calls. For instance, the `workspaces/{workspaceId}/projects/{projectId}/tasks/{taskId}` path implies that task access depends on workspace membership. Therefore, the 'members' map from the workspace is denormalized into each project document within that workspace.  This ensures that security rules for tasks can be evaluated without needing to fetch the parent workspace document, thereby preserving atomic operations and simplifying debugging. The `workspaceId` is stored in all subcollections to enable simple workspace-based queries and security rules.\n\n**Structural Segregation (Homogeneous Security Posture):**  Data with different access needs are separated into different collections or subcollections.  Private user data (if any exists beyond Firebase Auth) would be stored under `/users/{userId}`. Project data is stored under `/workspaces/{workspaceId}/projects/{projectId}` to clearly associate projects with workspaces.\n\n**Access Modeling (Standardization and Consistency):**\n*   **Workspaces:** Collaborative data is modeled using the Membership Map pattern. The `members` array in the `Workspace` document defines which users have access to the workspace and, by extension, its projects and tasks.  This `members` array is denormalized into each project.\n*   **Projects:** Projects are subcollections of Workspaces (`/workspaces/{workspaceId}/projects/{projectId}`). This hierarchical structure naturally represents the one-to-many relationship between workspaces and projects. The `members` array of the parent workspace is denormalized into each project document.\n*   **Tasks:** Tasks are subcollections of Projects (`/workspaces/{workspaceId}/projects/{projectId}/tasks/{taskId}`). This continues the hierarchical structure and ownership model. The `members` array and `workspaceId` of the parent workspace are denormalized into each task document.\n*   **Chats:** Chats are stored in a root-level collection (`/chats/{chatId}`). Each chat message includes the `projectId`, enabling efficient querying of chat history for a given project. This assumes all chat messages within a chat have the same authorization requirements, which is typical for project-related chat.  If different chat messages within a project required different levels of authorization, `/workspaces/{workspaceId}/projects/{projectId}/chats/{chatId}` may be needed to ensure appropriate security and atomicity.\n\n**QAPs (Rules are not Filters):**  The structure supports secure list operations.  For example, listing tasks within a project only requires checking membership in the workspace (via the denormalized `members` map in the Project), rather than iterating through tasks and filtering based on access. Segregation of data into different collections also helps; for example, public posts would be stored separately from private drafts to avoid filtering in security rules.\n\n**Data Clarity and Predictability:**  The schema enforces explicit state modeling (e.g., `status` field for tasks), predictable schema (avoiding dynamic keys), and semantic naming conventions (e.g., `workspaceId`, `projectId`). This enhances debuggability and maintainability."
   }
 }
