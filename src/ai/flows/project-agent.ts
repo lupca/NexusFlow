@@ -216,7 +216,8 @@ const projectAgentFlow = ai.defineFlow(
       // --- STEP 2: GENERATION (Call Gemini with tools and context) ---
       const llmResponse = await ai.generate(
         {
-          prompt: `${systemPrompt}\n\nUser command: ${userInput}`,
+          prompt: userInput,
+          system: systemPrompt,
           model: 'vertexai/gemini-1.5-flash',
           tools: [createTaskTool, createProjectTool, createWorkspaceTool],
         },
@@ -226,9 +227,26 @@ const projectAgentFlow = ai.defineFlow(
       );
       
       // --- STEP 3: ACTION (Execute tool call if requested) ---
-      const toolRequest = llmResponse.toolRequest();
-      if (toolRequest) {
-        const toolResponse = await toolRequest.run(); // This executes the correct tool
+      const toolRequests = llmResponse.toolRequests;
+      if (toolRequests && toolRequests.length > 0) {
+        const request = toolRequests[0];
+        let toolResponse: any;
+
+        const toolContext = { auth: { projectId, workspaceId, userId } };
+        
+        switch (request.name) {
+          case 'createTask':
+            toolResponse = await createTaskTool(request.input, toolContext);
+            break;
+          case 'createProject':
+            toolResponse = await createProjectTool(request.input, toolContext);
+            break;
+          case 'createWorkspace':
+            toolResponse = await createWorkspaceTool(request.input, toolContext);
+            break;
+          default:
+            return { output: `Unknown tool: ${request.name}` };
+        }
         
         return {
           output: toolResponse.result || JSON.stringify(toolResponse),

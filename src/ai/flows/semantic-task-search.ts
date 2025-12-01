@@ -80,7 +80,7 @@ const semanticTaskSearchFlow = ai.defineFlow(
 
     // We can also use the retrieved documents to provide more context to an LLM.
     const llmResponse = await ai.generate({
-      model: ai.model('gemini-1.5-flash'),
+      model: 'gemini-2.5-flash',
       prompt: `Based on the user's query and the following tasks, provide a summary. Query: ${input.query}`,
       documents: documents,
     });
