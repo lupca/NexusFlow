@@ -1,18 +1,16 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import type { Task, TaskStatus } from '@/lib/types';
 import { KanbanColumn } from './kanban-column';
+import { doc } from 'firebase/firestore';
+import { useFirebase, updateDocumentNonBlocking } from '@/firebase';
 
 const columns: TaskStatus[] = ['Backlog', 'Todo', 'In Progress', 'Done'];
 
 export function KanbanBoard({ tasks: initialTasks }: { tasks: Task[] }) {
-  const [tasks, setTasks] = useState<Task[]>([]);
-
-  useEffect(() => {
-    // This prevents hydration mismatch by ensuring tasks are only set on the client.
-    setTasks(initialTasks);
-  }, [initialTasks]);
+  const [tasks, setTasks] = useState<Task[]>(initialTasks);
+  const { firestore } = useFirebase();
 
   const handleDragStart = (e: React.DragEvent<HTMLDivElement>, taskId: string) => {
     e.dataTransfer.setData('taskId', taskId);
@@ -21,21 +19,26 @@ export function KanbanBoard({ tasks: initialTasks }: { tasks: Task[] }) {
   const handleDrop = (e: React.DragEvent<HTMLDivElement>, newStatus: TaskStatus) => {
     e.preventDefault();
     const taskId = e.dataTransfer.getData('taskId');
-    
-    setTasks(prevTasks =>
-      prevTasks.map(task =>
-        task.id === taskId ? { ...task, status: newStatus } : task
-      )
-    );
+    const task = tasks.find(t => t.id === taskId);
+
+    if (task && firestore) {
+      // Optimistically update UI
+      setTasks(prevTasks =>
+        prevTasks.map(t => (t.id === taskId ? { ...t, status: newStatus } : t))
+      );
+
+      // Persist change to Firestore
+      const taskRef = doc(
+        firestore,
+        `/workspaces/ws-1/projects/${task.projectId}/tasks/${taskId}`
+      );
+      updateDocumentNonBlocking(taskRef, { status: newStatus });
+    }
   };
 
   const tasksByStatus = (status: TaskStatus) => {
     return tasks.filter(task => task.status === status);
   };
-
-  if (tasks.length === 0) {
-    return <div className="p-4 text-center text-muted-foreground">Loading tasks...</div>;
-  }
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">

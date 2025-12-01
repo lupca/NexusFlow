@@ -19,7 +19,7 @@ export type Project = {
   tokenUsage: number;
 };
 
-export type TaskStatus = 'Backlog' | 'Todo' | 'In Progress' | 'Done' | 'Canceled';
+export type TaskStatus = 'Backlog' | 'Todo' | 'In Progress' | 'Done';
 export type TaskPriority = 'Low' | 'Medium' | 'High';
 
 export type Task = {

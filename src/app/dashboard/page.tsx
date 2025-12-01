@@ -1,13 +1,23 @@
-import { Activity, ArrowUpRight, CreditCard, DollarSign, Users } from 'lucide-react';
+'use client';
+
+import { Activity, CreditCard, DollarSign, Users } from 'lucide-react';
 import StatCard from '@/components/dashboard/stat-card';
 import GanttChart from '@/components/dashboard/gantt-chart';
 import { KanbanBoard } from '@/components/dashboard/kanban/kanban-board';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { mockTasks } from '@/lib/data';
+import { useCollection, useFirebase, useMemoFirebase } from '@/firebase';
+import { collection } from 'firebase/firestore';
+import { Skeleton } from '@/components/ui/skeleton';
 
 export default function DashboardPage() {
-  const projectTasks = mockTasks.filter(t => t.projectId === 'proj-1');
-  
+  const { firestore } = useFirebase();
+
+  const tasksQuery = useMemoFirebase(
+    () => (firestore ? collection(firestore, '/workspaces/ws-1/projects/proj-1/tasks') : null),
+    [firestore]
+  );
+  const { data: projectTasks, isLoading } = useCollection(tasksQuery);
+
   const stats = {
     budget: {
       value: '$24,300',
@@ -16,23 +26,26 @@ export default function DashboardPage() {
       icon: DollarSign,
     },
     inProgress: {
-      value: `+${projectTasks.filter(t => t.status === 'In Progress').length}`,
+      value: `+${projectTasks?.filter(t => t.status === 'In Progress').length ?? 0}`,
       label: 'Tasks In Progress',
       change: '+2 since last week',
       icon: Activity,
     },
     overdue: {
-      value: `+${projectTasks.filter(t => new Date(t.dueDate) < new Date() && t.status !== 'Done').length}`,
+      value: `+${
+        projectTasks?.filter(t => new Date(t.dueDate) < new Date() && t.status !== 'Done').length ??
+        0
+      }`,
       label: 'Overdue Tasks',
       change: '+1 since yesterday',
       icon: CreditCard,
     },
     totalTasks: {
-      value: `${projectTasks.length}`,
+      value: `${projectTasks?.length ?? 0}`,
       label: 'Total Tasks',
       change: '+5 this month',
-      icon: Users
-    }
+      icon: Users,
+    },
   };
 
   return (
@@ -55,10 +68,14 @@ export default function DashboardPage() {
             <CardTitle>Project Timeline</CardTitle>
           </CardHeader>
           <CardContent className="pl-2">
-            <GanttChart tasks={projectTasks} />
+            {isLoading || !projectTasks ? (
+              <Skeleton className="h-[350px] w-full" />
+            ) : (
+              <GanttChart tasks={projectTasks} />
+            )}
           </CardContent>
         </Card>
-        
+
         {/* Placeholder for more cards */}
         <Card>
           <CardHeader>
@@ -72,7 +89,16 @@ export default function DashboardPage() {
 
       <div>
         <h2 className="text-2xl font-bold tracking-tight font-headline mb-4">Task Board</h2>
-        <KanbanBoard tasks={projectTasks} />
+        {isLoading || !projectTasks ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <Skeleton className="h-96" />
+            <Skeleton className="h-96" />
+            <Skeleton className="h-96" />
+            <Skeleton className="h-96" />
+          </div>
+        ) : (
+          <KanbanBoard tasks={projectTasks} />
+        )}
       </div>
     </div>
   );
