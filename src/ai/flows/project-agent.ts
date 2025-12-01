@@ -1,8 +1,8 @@
 'use server';
 
 /**
- * @fileOverview Project Agent - Manual RAG Implementation
- * Fixes: TypeError in defineFirestoreRetriever
+ * @fileOverview Project Agent - Manual RAG & Tool-Using Implementation
+ * Fixes: TypeError in defineFirestoreRetriever and adds tool-calling logic.
  */
 
 import { ai } from '@/ai/genkit';
@@ -10,7 +10,7 @@ import { z } from 'genkit';
 import { adminFirestore } from '@/firebase/admin';
 import * as admin from 'firebase-admin';
 
-// 1. SCHEMAS (Internal to this file, not exported)
+// 1. SCHEMAS AND TYPES (Internal to this file)
 const ProjectAgentInputSchema = z.object({
   userInput: z.string().describe('User command or question'),
   projectId: z.string().describe('Project ID'),
@@ -21,16 +21,18 @@ export type ProjectAgentInput = z.infer<typeof ProjectAgentInputSchema>;
 const ProjectAgentOutputSchema = z.object({
   output: z.string().describe("The result of the agent's action."),
   taskId: z.string().optional().describe('The ID of any task that was created or modified.'),
+  projectId: z.string().optional().describe('The ID of any project that was created.'),
 });
 export type ProjectAgentOutput = z.infer<typeof ProjectAgentOutputSchema>;
 
-// 2. PUBLIC WRAPPER FUNCTION (The only function exported for client use)
+// 2. PUBLIC WRAPPER FUNCTION
 export async function projectAgent(input: ProjectAgentInput): Promise<ProjectAgentOutput> {
   return await projectAgentFlow(input);
 }
 
 
-// 3. TOOLS (Internal logic for the agent)
+// 3. TOOLS (Agent's capabilities)
+
 const CreateTaskSchema = z.object({
   title: z.string().describe('The title of the task.'),
   dueDate: z.string().describe('The due date in YYYY-MM-DD format.'),
@@ -49,10 +51,10 @@ const createTaskTool = ai.defineTool(
     }),
   },
   async (input, context) => {
-    const { projectId, workspaceId } = context.auth; // Passed from the flow
+    const { projectId, workspaceId } = context.auth; 
 
     if (!projectId || !workspaceId) {
-      throw new Error('Project ID and Workspace ID are required.');
+      throw new Error('Project ID and Workspace ID are required to create a task.');
     }
 
     const tasksRef = adminFirestore.collection(
@@ -78,7 +80,45 @@ const createTaskTool = ai.defineTool(
 );
 
 
-// 4. MAIN FLOW (Internal logic, not exported directly)
+const CreateProjectSchema = z.object({
+  name: z.string().describe("The name of the new project."),
+  budget: z.number().default(0).describe("The budget for the project."),
+  description: z.string().optional().describe("A brief description of the project."),
+});
+
+const createProjectTool = ai.defineTool(
+  {
+    name: 'createProject',
+    description: 'Create a new project within the current workspace.',
+    inputSchema: CreateProjectSchema,
+    outputSchema: z.object({
+      projectId: z.string(),
+      result: z.string(),
+    }),
+  },
+  async (input, context) => {
+    const { workspaceId } = context.auth;
+    if (!workspaceId) {
+      throw new Error('Workspace ID is required to create a project.');
+    }
+
+    const projectsRef = adminFirestore.collection(`workspaces/${workspaceId}/projects`);
+    const docRef = await projectsRef.add({
+      ...input,
+      workspaceId: workspaceId,
+      tokenUsage: 0,
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+
+    return {
+      projectId: docRef.id,
+      result: `Successfully created new project "${input.name}" with ID ${docRef.id}.`,
+    };
+  }
+);
+
+
+// 4. MAIN FLOW (Manual RAG + Tool-Calling)
 const projectAgentFlow = ai.defineFlow(
   {
     name: 'projectAgentFlow',
@@ -109,45 +149,54 @@ const projectAgentFlow = ai.defineFlow(
         return `- Task ID: ${doc.id}\n  Title: ${d.title}\n  Status: ${d.status}\n  Description: ${d.description || 'N/A'}`;
       }).join('\n\n');
 
-      // --- STEP 2: GENERATION (Call Gemini with tools) ---
+      // --- STEP 2: GENERATION (Call Gemini with tools and context) ---
       const llmResponse = await ai.generate(
         {
           prompt: userInput,
           model: ai.model('gemini-1.5-flash'),
-          tools: [createTaskTool],
+          tools: [createTaskTool, createProjectTool],
           config: {
             system: `You are a project management assistant for NexusFlow.
           
-          Here is the most relevant task information related to the user's question (found via Vector Search):
+          Here is some relevant task information related to the user's question (found via Vector Search):
           -------------------
           ${relevantTasksContext || "No relevant tasks found."}
           -------------------
 
           User's question: "${userInput}"
 
-          Requirements:
-          1. Answer based on the information provided above.
-          2. If the user wants to create a task, use the 'createTask' tool.
-          3. Keep your responses professional and concise.
+          Your capabilities:
+          1. Answer questions based on the provided task information.
+          2. Create new tasks using the 'createTask' tool.
+          3. Create new projects using the 'createProject' tool.
+          4. Keep your responses professional and concise.
           Today's date is ${new Date().toISOString().split('T')[0]}.
         `,
           }
         },
         {
-          auth: { projectId, workspaceId },
+          auth: { projectId, workspaceId }, // Pass context to tools
         }
       );
       
-      const toolResponse = llmResponse.toolRequest?.tool.output;
-    
-      if (toolResponse) {
-        if (toolResponse.taskId) {
-          return { output: toolResponse.result, taskId: toolResponse.taskId };
-        }
-        return { output: toolResponse };
+      // --- STEP 3: ACTION (Execute tool call if requested) ---
+      const toolRequest = llmResponse.toolRequest();
+      if (toolRequest) {
+        const toolResponse = await toolRequest.run(); // This executes the correct tool
+        
+        // Extract IDs from tool output if they exist
+        const taskId = toolResponse.taskId;
+        const newProjectId = toolResponse.projectId;
+        
+        return {
+          output: toolResponse.result || JSON.stringify(toolResponse),
+          taskId,
+          projectId: newProjectId,
+        };
       }
       
-      return { output: llmResponse.text };
+      // If no tool was called, return the text response
+      return { output: llmResponse.text() };
 
     } catch (e: any) {
       console.error("Project Agent Error:", e);
