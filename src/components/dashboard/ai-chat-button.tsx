@@ -19,6 +19,8 @@ import { projectAgent } from '@/ai/flows/project-agent';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
+import { useUser } from '@/firebase';
+import { useRouter } from 'next/navigation';
 
 interface AIChatButtonProps {
   projectId: string | null;
@@ -36,37 +38,65 @@ export default function AIChatButton({ projectId, workspaceId }: AIChatButtonPro
   const [isLoading, setIsLoading] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const { toast } = useToast();
+  const { user } = useUser();
+  const router = useRouter();
+
 
   const handleChatSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!userInput.trim() || !projectId || !workspaceId) {
+    if (!userInput.trim()) return;
+
+    if (!user) {
+        toast({ variant: 'destructive', title: 'Error', description: 'You must be logged in to use the AI Agent.' });
+        return;
+    }
+    
+    if (!projectId || !workspaceId) {
       toast({
         variant: 'destructive',
-        title: 'Error',
-        description: 'Cannot process request. Project context is missing.',
+        title: 'Project Context Missing',
+        description: 'The AI agent needs a project to work on. You can ask it to create a project or workspace.',
       });
-      return;
     }
 
     const newMessages: Message[] = [...messages, { role: 'user', content: userInput }];
     setMessages(newMessages);
+    const currentInput = userInput;
     setUserInput('');
     setIsLoading(true);
 
     try {
-      const result = await projectAgent({ userInput, projectId, workspaceId });
+      const result = await projectAgent({ 
+          userInput: currentInput, 
+          // Provide dummy values if null, the agent can handle it
+          projectId: projectId || 'proj-dummy', 
+          workspaceId: workspaceId || 'ws-dummy',
+          userId: user.uid
+        });
+
       setMessages([...newMessages, { role: 'assistant', content: result.output }]);
+      
+      let toastTitle = 'AI Action Completed';
+      let toastDescription = 'The project agent has processed your command.';
+
       if (result.taskId) {
-         toast({
-            title: 'Task Created!',
-            description: `Task with ID ${result.taskId} was created successfully.`,
-        });
-      } else {
-         toast({
-            title: 'AI Action Completed',
-            description: 'The project agent has processed your command.',
-        });
+        toastTitle = 'Task Created!';
+        toastDescription = `A new task was created successfully.`;
+      } else if (result.projectId) {
+        toastTitle = 'Project Created!';
+        toastDescription = `A new project was created. You might need to refresh to see it.`;
+        router.refresh();
+      } else if (result.workspaceId) {
+        toastTitle = 'Workspace Created!';
+        toastDescription = `A new workspace was created. You might need to refresh to see it.`;
+        router.refresh();
       }
+
+       toast({
+          title: toastTitle,
+          description: toastDescription,
+      });
+
     } catch (error) {
       console.error('AI chat error:', error);
       const errorMessage = error instanceof Error ? error.message : 'Please try again.';
@@ -99,7 +129,7 @@ export default function AIChatButton({ projectId, workspaceId }: AIChatButtonPro
             Project Agent
           </SheetTitle>
           <SheetDescription>
-            Use natural language to create, query, or update tasks.
+            Use natural language to create tasks, projects, or even new workspaces.
           </SheetDescription>
         </SheetHeader>
         <ScrollArea className="flex-1 -mx-6 px-6">
@@ -109,8 +139,8 @@ export default function AIChatButton({ projectId, workspaceId }: AIChatButtonPro
                 <p className="font-semibold mb-2">Try saying...</p>
                 <ul className="text-left space-y-2">
                     <li className="p-2 bg-muted/50 rounded-md">"Create a high priority task to fix the login button due tomorrow"</li>
-                    <li className="p-2 bg-muted/50 rounded-md">"What are Sarah's tasks?"</li>
-                    <li className="p-2 bg-muted/50 rounded-md">"Update task-3 to be 'In Progress'"</li>
+                    <li className="p-2 bg-muted/50 rounded-md">"Create a new project for our 'Q4 Marketing Campaign'"</li>
+                    <li className="p-2 bg-muted/50 rounded-md">"What are the most urgent tasks?"</li>
                 </ul>
               </div>
             )}

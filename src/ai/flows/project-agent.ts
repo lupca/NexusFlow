@@ -2,7 +2,7 @@
 
 /**
  * @fileOverview Project Agent - Manual RAG & Tool-Using Implementation
- * Fixes: TypeError in defineFirestoreRetriever and adds tool-calling logic.
+ * Capable of creating tasks, projects, and workspaces.
  */
 
 import { ai } from '@/ai/genkit';
@@ -10,18 +10,20 @@ import { z } from 'genkit';
 import { adminFirestore } from '@/firebase/admin';
 import * as admin from 'firebase-admin';
 
-// 1. SCHEMAS AND TYPES (Internal to this file)
-const ProjectAgentInputSchema = z.object({
+// 1. SCHEMAS AND TYPES
+export const ProjectAgentInputSchema = z.object({
   userInput: z.string().describe('User command or question'),
-  projectId: z.string().describe('Project ID'),
-  workspaceId: z.string().describe('Workspace ID'),
+  projectId: z.string().describe('The current project context ID'),
+  workspaceId: z.string().describe('The current workspace context ID'),
+  userId: z.string().describe('The ID of the user making the request'),
 });
 export type ProjectAgentInput = z.infer<typeof ProjectAgentInputSchema>;
 
-const ProjectAgentOutputSchema = z.object({
+export const ProjectAgentOutputSchema = z.object({
   output: z.string().describe("The result of the agent's action."),
   taskId: z.string().optional().describe('The ID of any task that was created or modified.'),
   projectId: z.string().optional().describe('The ID of any project that was created.'),
+  workspaceId: z.string().optional().describe('The ID of any workspace that was created.'),
 });
 export type ProjectAgentOutput = z.infer<typeof ProjectAgentOutputSchema>;
 
@@ -33,9 +35,9 @@ export async function projectAgent(input: ProjectAgentInput): Promise<ProjectAge
 
 // 3. TOOLS (Agent's capabilities)
 
+// Tool to Create a Task
 const CreateTaskSchema = z.object({
   title: z.string().describe('The title of the task.'),
-  dueDate: z.string().describe('The due date in YYYY-MM-DD format.'),
   priority: z.enum(['Low', 'Medium', 'High']).describe('The task priority.'),
   description: z.string().optional().describe('A detailed description of the task.'),
 });
@@ -43,7 +45,7 @@ const CreateTaskSchema = z.object({
 const createTaskTool = ai.defineTool(
   {
     name: 'createTask',
-    description: 'Create a new task in the project.',
+    description: 'Create a new task in the current project.',
     inputSchema: CreateTaskSchema,
     outputSchema: z.object({
       taskId: z.string(),
@@ -66,6 +68,7 @@ const createTaskTool = ai.defineTool(
       workspaceId,
       status: 'Todo',
       startDate: new Date().toISOString(),
+      dueDate: new Date(new Date().setDate(new Date().getDate() + 7)).toISOString(), // Default due date 1 week from now
       dependencies: [],
       assigneeId: null,
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -79,7 +82,7 @@ const createTaskTool = ai.defineTool(
   }
 );
 
-
+// Tool to Create a Project
 const CreateProjectSchema = z.object({
   name: z.string().describe("The name of the new project."),
   budget: z.number().default(0).describe("The budget for the project."),
@@ -117,15 +120,50 @@ const createProjectTool = ai.defineTool(
   }
 );
 
+// Tool to Create a Workspace
+const CreateWorkspaceSchema = z.object({
+  name: z.string().describe("The name of the new workspace or company."),
+  description: z.string().optional().describe("A brief description of the workspace."),
+});
+
+const createWorkspaceTool = ai.defineTool(
+  {
+    name: 'createWorkspace',
+    description: 'Create a new workspace, team, or company space.',
+    inputSchema: CreateWorkspaceSchema,
+    outputSchema: z.object({
+        workspaceId: z.string(),
+        result: z.string()
+    }),
+  },
+  async (input, context) => {
+    const { userId } = context.auth;
+    if(!userId) {
+        throw new Error('A user ID is required to create a workspace.');
+    }
+    const docRef = await adminFirestore.collection('workspaces').add({
+        name: input.name,
+        description: input.description || '',
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        members: [userId], // Add the creator as the first member
+    });
+    
+    return {
+        workspaceId: docRef.id,
+        result: `Successfully created workspace "${input.name}" with ID ${docRef.id}. You are the first member.`
+    };
+  }
+);
+
 
 // 4. MAIN FLOW (Manual RAG + Tool-Calling)
-const projectAgentFlow = ai.defineFlow(
+export const projectAgentFlow = ai.defineFlow(
   {
     name: 'projectAgentFlow',
     inputSchema: ProjectAgentInputSchema,
     outputSchema: ProjectAgentOutputSchema,
   },
-  async ({ userInput, projectId, workspaceId }) => {
+  async ({ userInput, projectId, workspaceId, userId }) => {
     try {
       // --- STEP 1: RETRIEVAL (Manual implementation) ---
       const queryEmbedding = await ai.embed({
@@ -154,7 +192,7 @@ const projectAgentFlow = ai.defineFlow(
         {
           prompt: userInput,
           model: ai.model('gemini-1.5-flash'),
-          tools: [createTaskTool, createProjectTool],
+          tools: [createTaskTool, createProjectTool, createWorkspaceTool],
           config: {
             system: `You are a project management assistant for NexusFlow.
           
@@ -163,19 +201,18 @@ const projectAgentFlow = ai.defineFlow(
           ${relevantTasksContext || "No relevant tasks found."}
           -------------------
 
-          User's question: "${userInput}"
-
           Your capabilities:
           1. Answer questions based on the provided task information.
           2. Create new tasks using the 'createTask' tool.
           3. Create new projects using the 'createProject' tool.
-          4. Keep your responses professional and concise.
+          4. Create new Workspaces for teams or companies using 'createWorkspace'. If the user asks to setup a new team or company space, use 'createWorkspace'.
+          5. Keep your responses professional and concise.
           Today's date is ${new Date().toISOString().split('T')[0]}.
         `,
           }
         },
         {
-          auth: { projectId, workspaceId }, // Pass context to tools
+          auth: { projectId, workspaceId, userId }, // Pass context to tools
         }
       );
       
@@ -184,19 +221,16 @@ const projectAgentFlow = ai.defineFlow(
       if (toolRequest) {
         const toolResponse = await toolRequest.run(); // This executes the correct tool
         
-        // Extract IDs from tool output if they exist
-        const taskId = toolResponse.taskId;
-        const newProjectId = toolResponse.projectId;
-        
         return {
           output: toolResponse.result || JSON.stringify(toolResponse),
-          taskId,
-          projectId: newProjectId,
+          taskId: toolResponse.taskId,
+          projectId: toolResponse.projectId,
+          workspaceId: toolResponse.workspaceId,
         };
       }
       
       // If no tool was called, return the text response
-      return { output: llmResponse.text() };
+      return { output: llmResponse.text };
 
     } catch (e: any) {
       console.error("Project Agent Error:", e);
