@@ -1,4 +1,3 @@
-'use server';
 
 import { initializeApp, getApps, getApp, type App } from 'firebase-admin/app';
 import { getFirestore, FieldValue, FieldPath } from 'firebase-admin/firestore';
