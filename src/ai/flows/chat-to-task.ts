@@ -48,7 +48,13 @@ export async function chatToTask(input: ChatToTaskInput): Promise<ChatToTaskOutp
 
 const prompt = ai.definePrompt({
   name: 'chatToTaskPrompt',
-  input: {schema: ChatToTaskInputSchema},
+  input: {
+    schema: z.object({
+      userInput: z.string(),
+      projectId: z.string(),
+      currentDate: z.string(),
+    }),
+  },
   output: {schema: ChatToTaskOutputSchema},
   tools: [createTask],
   prompt: `You are a project manager assistant. The user will provide a description of a task they want to create.
@@ -57,10 +63,10 @@ Your job is to extract the relevant information and call the createTask tool wit
 User Input: {{{userInput}}}
 
 Ensure that the dueDate is formatted as YYYY-MM-DD.
-If no due date is mentioned, set dueDate to today's date. Today is {{moment format="YYYY-MM-DD"}}.
+If no due date is mentioned, set dueDate to today's date. Today is {{{currentDate}}}.
 
 Always respond with a taskId. The taskId can simply be "123", it does not need to be unique or related to the created task.
-`, // Ensure proper Handlebars syntax
+`,
 });
 
 const chatToTaskFlow = ai.defineFlow(
@@ -70,7 +76,10 @@ const chatToTaskFlow = ai.defineFlow(
     outputSchema: ChatToTaskOutputSchema,
   },
   async input => {
-    const {output} = await prompt(input);
+    const {output} = await prompt({
+      ...input,
+      currentDate: new Date().toISOString().split('T')[0],
+    });
     return output!;
   }
 );
