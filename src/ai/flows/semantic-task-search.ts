@@ -49,12 +49,17 @@ export type SemanticTaskSearchOutput = z.infer<
 // To use Firestore for vector search, you first need to set up the Firestore Vector Search extension.
 // Once set up, you can define a retriever like this.
 // Note: You must create a composite index in Firestore for this to work.
-const tasksRetriever = defineFirestoreRetriever({
+const tasksRetriever = defineFirestoreRetriever(
+  'workspaces/{workspaceId}/projects/{projectId}/tasks',
+  {
     name: 'tasksRetriever',
-    collection: 'workspaces/{workspaceId}/projects/{projectId}/tasks',
-    contentField: 'description', // The field containing the text to embed and search.
-    vectorField: 'vectorEmbedding', // The field where the vector is stored.
-});
+    fields: {
+      content: 'description', // The field containing the text to embed and search.
+      vector: 'vectorEmbedding', // The field where the vector is stored.
+    },
+  }
+);
+
 
 // For development, we can use a local in-memory vector store.
 const localTaskStore = devLocalVectorStore({
