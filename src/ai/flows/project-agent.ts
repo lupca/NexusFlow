@@ -1,3 +1,4 @@
+
 'use server';
 
 /**
@@ -8,7 +9,6 @@
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
 import { adminFirestore } from '@/firebase/admin';
-import { textEmbedding004 } from '@genkit-ai/google-genai';
 import * as admin from 'firebase-admin';
 
 // 1. INPUT SCHEMA (Keep workspaceId for architectural consistency)
@@ -90,7 +90,7 @@ export const projectAgentFlow = ai.defineFlow(
       
       // A. Embed the query
       const queryEmbedding = await ai.embed({
-        embedder: textEmbedding004,
+        embedder: 'googleai/text-embedding-004',
         content: userInput,
       });
 
