@@ -9,16 +9,7 @@
 
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
-import {
-  addDoc,
-  collection,
-  getDocs,
-  query,
-  updateDoc,
-  where,
-  doc,
-} from 'firebase/firestore';
-import { getFirebase } from '@/firebase/server-init';
+import { adminFirestore } from '@/firebase/admin';
 import { defineFirestoreRetriever } from '@genkit-ai/firebase';
 import { retrieve } from 'genkit';
 import { Document } from 'genkit/document';
@@ -81,14 +72,12 @@ const createTaskTool = ai.defineTool(
     }),
   },
   async (input, context) => {
-    const { firestore } = getFirebase();
     const { projectId, workspaceId } = context.auth; // Passed from the flow
 
-    const tasksRef = collection(
-      firestore,
+    const tasksRef = adminFirestore.collection(
       `workspaces/${workspaceId}/projects/${projectId}/tasks`
     );
-    const docRef = await addDoc(tasksRef, {
+    const docRef = await tasksRef.add({
       ...input,
       projectId,
       status: 'Todo',
@@ -118,15 +107,15 @@ const queryTasksTool = ai.defineTool(
     outputSchema: z.string(),
   },
   async (input, context) => {
-    const { firestore } = getFirebase();
     const { projectId, workspaceId } = context.auth;
 
-    const constraints = [];
+    let query: admin.firestore.Query<admin.firestore.DocumentData> = adminFirestore.collection(`workspaces/${workspaceId}/projects/${projectId}/tasks`);
+
     if (input.status) {
-      constraints.push(where('status', '==', input.status));
+      query = query.where('status', '==', input.status);
     }
     if (input.priority) {
-        constraints.push(where('priority', '==', input.priority));
+        query = query.where('priority', '==', input.priority);
     }
     
     // Note: Querying by assignee name requires a separate lookup or denormalization.
@@ -135,9 +124,7 @@ const queryTasksTool = ai.defineTool(
         console.log(`Querying for assignee: ${input.assignee} (not implemented)`);
     }
 
-    const tasksRef = collection(firestore, `workspaces/${workspaceId}/projects/${projectId}/tasks`);
-    const q = query(tasksRef, ...constraints);
-    const snapshot = await getDocs(q);
+    const snapshot = await query.get();
 
     if (snapshot.empty) {
       return 'No tasks found matching the criteria.';
@@ -166,11 +153,10 @@ const updateResourceTool = ai.defineTool(
         outputSchema: z.string(),
     },
     async (input, context) => {
-        const { firestore } = getFirebase();
         const { projectId, workspaceId } = context.auth;
 
-        const taskRef = doc(firestore, `workspaces/${workspaceId}/projects/${projectId}/tasks`, input.taskId);
-        await updateDoc(taskRef, input.updates);
+        const taskRef = adminFirestore.doc(`workspaces/${workspaceId}/projects/${projectId}/tasks/${input.taskId}`);
+        await taskRef.update(input.updates);
 
         return `Successfully updated task ${input.taskId}.`;
     }
