@@ -116,7 +116,7 @@ export default function DashboardPage() {
     },
   };
 
-  if (isUserLoading || !user) {
+  if (isUserLoading || !user || !activeWorkspaceId || !activeProjectId) {
     return (
       <div className="flex h-full w-full items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -156,7 +156,7 @@ export default function DashboardPage() {
         <Card>
           <CardHeader>
             <CardTitle>Team Activity</CardTitle>
-          </Header>
+          </CardHeader>
           <CardContent>
             <p className="text-sm text-muted-foreground">Activity feed coming soon.</p>
           </CardContent>
