@@ -197,30 +197,28 @@ const projectAgentFlow = ai.defineFlow(
         }
       }
 
+      const systemPrompt = `You are a project management assistant for NexusFlow.
+          
+      Here is some relevant task information related to the user's question (found via Vector Search):
+      -------------------
+      ${relevantTasksContext}
+      -------------------
+
+      Your capabilities:
+      1. Answer questions based on the provided task information.
+      2. Create new tasks using the 'createTask' tool. If no project is specified, you must ask the user for one.
+      3. Create new projects using the 'createProject' tool. If no workspace is specified, you must ask the user to create one.
+      4. Create new Workspaces for teams or companies using 'createWorkspace'. If the user asks to setup a new team or company space, use 'createWorkspace'.
+      5. Keep your responses professional and concise.
+      Today's date is ${new Date().toISOString().split('T')[0]}.
+    `;
 
       // --- STEP 2: GENERATION (Call Gemini with tools and context) ---
       const llmResponse = await ai.generate(
         {
-          prompt: userInput,
-          model: ai.model('vertexai/gemini-1.5-flash'),
+          prompt: `${systemPrompt}\n\nUser command: ${userInput}`,
+          model: 'vertexai/gemini-1.5-flash',
           tools: [createTaskTool, createProjectTool, createWorkspaceTool],
-          config: {
-            system: `You are a project management assistant for NexusFlow.
-          
-          Here is some relevant task information related to the user's question (found via Vector Search):
-          -------------------
-          ${relevantTasksContext}
-          -------------------
-
-          Your capabilities:
-          1. Answer questions based on the provided task information.
-          2. Create new tasks using the 'createTask' tool. If no project is specified, you must ask the user for one.
-          3. Create new projects using the 'createProject' tool. If no workspace is specified, you must ask the user to create one.
-          4. Create new Workspaces for teams or companies using 'createWorkspace'. If the user asks to setup a new team or company space, use 'createWorkspace'.
-          5. Keep your responses professional and concise.
-          Today's date is ${new Date().toISOString().split('T')[0]}.
-        `,
-          }
         },
         {
           auth: { projectId, workspaceId, userId }, // Pass context to tools
