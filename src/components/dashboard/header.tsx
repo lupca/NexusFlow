@@ -1,11 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { Menu, Search, Package2 } from 'lucide-react';
+import { Menu, Search } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 
 import { Button } from '@/components/ui/button';
-import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
 import { NexusFlowLogo } from '../icons/logo';
 import AIChatButton from './ai-chat-button';
@@ -27,6 +27,9 @@ function MobileNav() {
         </Button>
       </SheetTrigger>
       <SheetContent side="left" className="flex flex-col">
+        <SheetHeader>
+          <SheetTitle className="sr-only">Navigation Menu</SheetTitle>
+        </SheetHeader>
         <nav className="grid gap-6 text-lg font-medium">
           <Link href="#" className="flex items-center gap-2 text-lg font-semibold" prefetch={false}>
             <NexusFlowLogo className="h-6 w-6" />
