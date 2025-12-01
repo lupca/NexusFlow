@@ -218,7 +218,7 @@ const projectAgentFlow = ai.defineFlow(
         {
           prompt: userInput,
           system: systemPrompt,
-          model: 'vertexai/gemini-1.5-flash',
+          model: 'vertexai/gemini-2.5-flash',
           tools: [createTaskTool, createProjectTool, createWorkspaceTool],
         },
         {
