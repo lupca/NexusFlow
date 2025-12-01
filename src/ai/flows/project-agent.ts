@@ -171,7 +171,7 @@ const projectAgentFlow = ai.defineFlow(
       let relevantTasksContext = "No project context provided.";
       if (workspaceId && projectId) {
         const queryEmbedding = await ai.embed({
-          embedder: 'googleai/text-embedding-004',
+          embedder: 'vertexai/text-embedding-004',
           content: userInput,
         });
 
@@ -202,7 +202,7 @@ const projectAgentFlow = ai.defineFlow(
       const llmResponse = await ai.generate(
         {
           prompt: userInput,
-          model: ai.model('gemini-1.5-flash'),
+          model: ai.model('vertexai/gemini-1.5-flash'),
           tools: [createTaskTool, createProjectTool, createWorkspaceTool],
           config: {
             system: `You are a project management assistant for NexusFlow.
