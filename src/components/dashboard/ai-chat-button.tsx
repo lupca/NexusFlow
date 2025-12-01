@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
-import { projectAgentFlow } from '@/ai/flows/project-agent';
+import { projectAgent } from '@/ai/flows/project-agent';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
@@ -54,7 +54,7 @@ export default function AIChatButton({ projectId, workspaceId }: AIChatButtonPro
     setIsLoading(true);
 
     try {
-      const result = await projectAgentFlow({ userInput, projectId, workspaceId });
+      const result = await projectAgent({ userInput, projectId, workspaceId });
       setMessages([...newMessages, { role: 'assistant', content: result.output }]);
       if (result.taskId) {
          toast({

@@ -1,4 +1,3 @@
-
 'use server';
 
 /**
@@ -11,23 +10,27 @@ import { z } from 'genkit';
 import { adminFirestore } from '@/firebase/admin';
 import * as admin from 'firebase-admin';
 
-// 1. INPUT SCHEMA (Keep workspaceId for architectural consistency)
-export const ProjectAgentInputSchema = z.object({
+// 1. SCHEMAS (Internal to this file, not exported)
+const ProjectAgentInputSchema = z.object({
   userInput: z.string().describe('User command or question'),
   projectId: z.string().describe('Project ID'),
   workspaceId: z.string().describe('Workspace ID'),
 });
 export type ProjectAgentInput = z.infer<typeof ProjectAgentInputSchema>;
 
-
-export const ProjectAgentOutputSchema = z.object({
+const ProjectAgentOutputSchema = z.object({
   output: z.string().describe("The result of the agent's action."),
   taskId: z.string().optional().describe('The ID of any task that was created or modified.'),
 });
 export type ProjectAgentOutput = z.infer<typeof ProjectAgentOutputSchema>;
 
-// 2. TOOLS (Using dbAdmin directly - Bypassing runtime error)
+// 2. PUBLIC WRAPPER FUNCTION (The only function exported for client use)
+export async function projectAgent(input: ProjectAgentInput): Promise<ProjectAgentOutput> {
+  return await projectAgentFlow(input);
+}
 
+
+// 3. TOOLS (Internal logic for the agent)
 const CreateTaskSchema = z.object({
   title: z.string().describe('The title of the task.'),
   dueDate: z.string().describe('The due date in YYYY-MM-DD format.'),
@@ -35,8 +38,6 @@ const CreateTaskSchema = z.object({
   description: z.string().optional().describe('A detailed description of the task.'),
 });
 
-// Note: In the new Genkit architecture, Tools should be defined simply or inline if the logic is short.
-// Here we simulate the tool's logic so the Agent understands its capabilities.
 const createTaskTool = ai.defineTool(
   {
     name: 'createTask',
@@ -60,7 +61,7 @@ const createTaskTool = ai.defineTool(
     const docRef = await tasksRef.add({
       ...input,
       projectId,
-      workspaceId, // Ensure workspaceId is stored for rule consistency
+      workspaceId,
       status: 'Todo',
       startDate: new Date().toISOString(),
       dependencies: [],
@@ -77,8 +78,8 @@ const createTaskTool = ai.defineTool(
 );
 
 
-// 3. MAIN FLOW (Manual RAG - The heart of the Agent)
-export const projectAgentFlow = ai.defineFlow(
+// 4. MAIN FLOW (Internal logic, not exported directly)
+const projectAgentFlow = ai.defineFlow(
   {
     name: 'projectAgentFlow',
     inputSchema: ProjectAgentInputSchema,
@@ -86,22 +87,16 @@ export const projectAgentFlow = ai.defineFlow(
   },
   async ({ userInput, projectId, workspaceId }) => {
     try {
-      // --- STEP 1: RETRIEVAL (Manual implementation instead of faulty library) ---
-      
-      // A. Embed the query
+      // --- STEP 1: RETRIEVAL (Manual implementation) ---
       const queryEmbedding = await ai.embed({
         embedder: 'googleai/text-embedding-004',
         content: userInput,
       });
 
-      // B. Point to the correct path (Matches your Extension config)
-      // Extension Config: workspaces/{workspaceId}/projects/{projectId}/tasks
       const tasksRef = adminFirestore.collection(
         `workspaces/${workspaceId}/projects/${projectId}/tasks`
       );
       
-      // C. Vector Search (Native Firestore SDK)
-      // Find 5 tasks with content (embedding) nearest to the query
       const vectorQuery = tasksRef.findNearest('vectorEmbedding', queryEmbedding, {
         limit: 5,
         distanceMeasure: 'COSINE',
@@ -109,13 +104,9 @@ export const projectAgentFlow = ai.defineFlow(
 
       const snapshot = await vectorQuery.get();
       
-      // D. Prepare Context for the LLM
       const relevantTasksContext = snapshot.docs.map(doc => {
         const d = doc.data();
-        return `- Task ID: ${doc.id}
-  Title: ${d.title}
-  Status: ${d.status}
-  Description: ${d.description || 'N/A'}`;
+        return `- Task ID: ${doc.id}\n  Title: ${d.title}\n  Status: ${d.status}\n  Description: ${d.description || 'N/A'}`;
       }).join('\n\n');
 
       // --- STEP 2: GENERATION (Call Gemini with tools) ---
@@ -123,7 +114,7 @@ export const projectAgentFlow = ai.defineFlow(
         {
           prompt: userInput,
           model: ai.model('gemini-1.5-flash'),
-          tools: [createTaskTool], // We only need the create tool for now
+          tools: [createTaskTool],
           config: {
             system: `You are a project management assistant for NexusFlow.
           
@@ -143,27 +134,23 @@ export const projectAgentFlow = ai.defineFlow(
           }
         },
         {
-          // Pass project and workspace IDs to the tool execution context.
           auth: { projectId, workspaceId },
         }
       );
       
       const toolResponse = llmResponse.toolRequest?.tool.output;
     
-      // 4. Handle response - check if a tool was called.
       if (toolResponse) {
-        if (toolResponse.taskId) { // Handle createTask output
+        if (toolResponse.taskId) {
           return { output: toolResponse.result, taskId: toolResponse.taskId };
         }
-        return { output: toolResponse }; // Handle other tool outputs
+        return { output: toolResponse };
       }
       
-      // 5. If no tool was called, return the direct text response.
       return { output: llmResponse.text };
 
     } catch (e: any) {
       console.error("Project Agent Error:", e);
-      // Fallback: Return a user-friendly error instead of crashing the app
       return { output: `The system is busy. Error details: ${e.message}` };
     }
   }
