@@ -182,58 +182,68 @@ const updateResourceTool = ai.defineTool(
 // Main Agent Flow
 // //////////////////////////////////////////////////////////////////
 
-export async function projectAgentFlow(input: ProjectAgentInput): Promise<ProjectAgentOutput> {
-  // 1. Retrieve relevant documents for RAG
-  const contextDocs = await retrieve({
-    retriever: tasksRetriever,
-    query: input.userInput,
-    options: {
-      k: 3,
-      where: {
-        projectId: { '==': input.projectId },
-        workspaceId: { '==': input.workspaceId },
-      },
-    },
-  });
-
-  // 2. Define the main prompt with tools and context.
-  // We use gemini-1.5-flash for fast routing to the correct tool.
-  const agentPrompt = ai.definePrompt({
+const agentPrompt = ai.definePrompt({
     name: 'projectAgentPrompt',
-    model: ai.model('gemini-1.5-flash'),
     tools: [createTaskTool, queryTasksTool, updateResourceTool],
     system: `You are an AI project management assistant.
       Your role is to help users manage their projects by creating, querying, and updating tasks.
       Use the provided tools to fulfill the user's request.
       If the user asks a general question, use the context from the retrieved documents to answer.
       Today's date is ${new Date().toISOString().split('T')[0]}.`,
-    input: {
-      schema: z.object({
-        userInput: z.string(),
-      }),
-    },
   });
 
-  // 3. Execute the prompt.
-  const llmResponse = await agentPrompt(
-    { userInput: input.userInput },
-    {
-      // Pass project and workspace IDs to the tool execution context.
-      auth: { projectId: input.projectId, workspaceId: input.workspaceId },
-      documents: contextDocs,
-    }
-  );
+export const projectAgentFlow = ai.defineFlow(
+  {
+    name: 'projectAgentFlow',
+    inputSchema: ProjectAgentInputSchema,
+    outputSchema: ProjectAgentOutputSchema,
+  },
+  async (input) => {
+    // 1. Retrieve relevant documents for RAG
+    const contextDocs = await retrieve({
+      retriever: tasksRetriever,
+      query: input.userInput,
+      options: {
+        k: 3,
+        where: {
+          projectId: { '==': input.projectId },
+          workspaceId: { '==': input.workspaceId },
+        },
+      },
+    });
 
-  const toolResponse = llmResponse.toolRequest?.tool.output;
-  
-  // 4. Handle response - check if a tool was called.
-  if (toolResponse) {
-    if (toolResponse.taskId) { // Handle createTask output
-      return { output: toolResponse.result, taskId: toolResponse.taskId };
+    // 2. Execute the prompt with tools and context.
+    const llmResponse = await ai.generate(
+      {
+        prompt: input.userInput,
+        model: ai.model('gemini-1.5-flash'),
+        tools: [createTaskTool, queryTasksTool, updateResourceTool],
+        documents: contextDocs,
+        config: {
+           system: `You are an AI project management assistant.
+Your role is to help users manage their projects by creating, querying, and updating tasks.
+Use the provided tools to fulfill the user's request.
+If the user asks a general question, use the context from the retrieved documents to answer.
+Today's date is ${new Date().toISOString().split('T')[0]}.`
+        }
+      },
+      {
+        // Pass project and workspace IDs to the tool execution context.
+        auth: { projectId: input.projectId, workspaceId: input.workspaceId },
+      }
+    );
+
+    const toolResponse = llmResponse.toolRequest?.tool.output;
+    
+    // 3. Handle response - check if a tool was called.
+    if (toolResponse) {
+      if (toolResponse.taskId) { // Handle createTask output
+        return { output: toolResponse.result, taskId: toolResponse.taskId };
+      }
+      return { output: toolResponse }; // Handle other tool outputs
     }
-    return { output: toolResponse }; // Handle other tool outputs
+    
+    // 4. If no tool was called, return the direct text response.
+    return { output: llmResponse.text };
   }
-  
-  // 5. If no tool was called, return the direct text response.
-  return { output: llmResponse.text };
-}
+);
