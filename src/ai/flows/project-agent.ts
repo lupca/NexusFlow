@@ -10,24 +10,24 @@ import { z } from 'genkit';
 import { adminFirestore } from '@/firebase/admin';
 import * as admin from 'firebase-admin';
 
-// 1. SCHEMAS AND TYPES (Internal to this file)
+// 1. SCHEMAS AND TYPES
+export type ProjectAgentInput = z.infer<typeof ProjectAgentInputSchema>;
 const ProjectAgentInputSchema = z.object({
   userInput: z.string().describe('User command or question'),
   projectId: z.string().describe('The current project context ID'),
   workspaceId: z.string().describe('The current workspace context ID'),
   userId: z.string().describe('The ID of the user making the request'),
 });
-export type ProjectAgentInput = z.infer<typeof ProjectAgentInputSchema>;
 
+export type ProjectAgentOutput = z.infer<typeof ProjectAgentOutputSchema>;
 const ProjectAgentOutputSchema = z.object({
   output: z.string().describe("The result of the agent's action."),
   taskId: z.string().optional().describe('The ID of any task that was created or modified.'),
   projectId: z.string().optional().describe('The ID of any project that was created.'),
   workspaceId: z.string().optional().describe('The ID of any workspace that was created.'),
 });
-export type ProjectAgentOutput = z.infer<typeof ProjectAgentOutputSchema>;
 
-// 2. PUBLIC WRAPPER FUNCTION (The only export)
+// 2. PUBLIC WRAPPER FUNCTION
 export async function projectAgent(input: ProjectAgentInput): Promise<ProjectAgentOutput> {
   return await projectAgentFlow(input);
 }

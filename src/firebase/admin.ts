@@ -1,53 +1,29 @@
+'use server';
 
-import * as admin from 'firebase-admin';
+import { initializeApp, getApps, getApp, type App } from 'firebase-admin/app';
+import { getFirestore, FieldValue, FieldPath } from 'firebase-admin/firestore';
+import { getAuth, type Auth } from 'firebase-admin/auth';
 
-let adminAuth: admin.auth.Auth;
-let adminFirestore: admin.firestore.Firestore;
-
-// Function to initialize a fallback app to prevent crashes
-function initializeFallbackAdminApp() {
-  // Use a unique app name to avoid conflicts if a default app is somehow initialized later
-  const fallbackAppName = 'fallback-admin-app';
-  if (admin.apps.some(app => app?.name === fallbackAppName)) {
-    const app = admin.app(fallbackAppName);
-    adminAuth = app.auth();
-    adminFirestore = app.firestore();
-    return;
+/**
+ * Implements a singleton pattern to get the Firebase Admin App instance.
+ * In serverless environments, this prevents re-initialization on every hot-reload or cold start.
+ * @returns {App} The initialized Firebase Admin App.
+ */
+function getAdminApp(): App {
+  // If apps are already initialized, return the existing default app.
+  if (getApps().length > 0) {
+    return getApp();
   }
-  
-  // Initialize a minimal app. Operations will fail without credentials,
-  // but the app won't crash from calling methods on `undefined`.
-  const app = admin.initializeApp({
-    // No credentials provided, this is for type safety and structure
-  }, fallbackAppName);
 
-  adminAuth = app.auth();
-  adminFirestore = app.firestore();
+  // Otherwise, initialize a new app.
+  // In Firebase App Hosting or Cloud Functions, initializeApp() without arguments
+  // automatically uses the project's service account credentials.
+  return initializeApp();
 }
 
-if (!admin.apps.length) {
-  try {
-    // This will succeed in a production App Hosting environment or with ADC
-    admin.initializeApp({
-       credential: admin.credential.applicationDefault(),
-    });
-    console.log('Firebase Admin SDK initialized successfully via Application Default Credentials.');
-    adminAuth = admin.auth();
-    adminFirestore = admin.firestore();
-  } catch (error: any) {
-    console.warn(
-      'Firebase Admin SDK auto-initialization failed. This is expected in a local environment without ADC. Did you run `gcloud auth application-default login`? Initializing a fallback app to prevent crashes.'
-    );
-    // Initialize a fallback app with no credentials.
-    // This prevents the app from crashing but Firestore operations will fail
-    // until proper authentication is configured for the local environment.
-    initializeFallbackAdminApp();
-  }
-} else {
-  // If the app is already initialized, just get the instances.
-  const mainApp = admin.app();
-  adminAuth = mainApp.auth();
-  adminFirestore = mainApp.firestore();
-}
+const adminApp: App = getAdminApp();
 
-export { adminAuth, adminFirestore };
+const adminFirestore = getFirestore(adminApp);
+const adminAuth: Auth = getAuth(adminApp);
+
+export { adminFirestore, adminAuth, FieldValue, FieldPath };
